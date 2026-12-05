@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- PixiPlay brand colors (the icon's purple-to-pink gradient). -->
+    <color name="brand_purple">#8A3CFF</color>
+    <color name="brand_mid">#B23CE0</color>
+    <color name="brand_pink">#FF5D8F</color>
+</resources>

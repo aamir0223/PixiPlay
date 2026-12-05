@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Sounds</title>
+<style>
+  :root { color-scheme: dark; --bg: #0b0624; --card: #2b1463; --btn: #3a2380; --new: #ff4d8d; --text: #f4efff; --muted: #b9a9e8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: linear-gradient(var(--bg), #2b1463); color: var(--text); font-family: -apple-system, system-ui, sans-serif; padding: 32px 16px; }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  p.sub { color: var(--muted); margin: 0 0 24px; }
+  .row { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .row .label { flex: 1 1 180px; }
+  .row .label b { display: block; font-size: 17px; }
+  .row .label span { color: var(--muted); font-size: 14px; }
+  button { border: 0; border-radius: 12px; padding: 12px 18px; font: 700 15px inherit; font-family: inherit; cursor: pointer; color: var(--text); background: var(--btn); }
+  button.new { background: var(--new); color: #1a1030; }
+  button:active { transform: scale(.96); }
+  .all { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Game sounds</h1>
+  <p class="sub">Tap to listen. Pink = new soft sounds, purple = old ones.</p>
+  <div id="list"></div>
+  <div class="all">
+    <button class="new" id="seqNew">▶ Play a game moment (new)</button>
+    <button id="seqOld">▶ Same moment (old)</button>
+  </div>
+</main>
+<script>
+const SOUNDS = [
+  ['pour', 'Pour', 'Every time liquid is poured'],
+  ['pop', 'Bottle complete', 'A bottle becomes one color'],
+  ['win', 'Level won', 'Plays with the confetti'],
+  ['wrong', 'Wrong move', 'Tapping a full bottle'],
+];
+function play(path) { const a = new Audio(path); a.play().catch(() => {}); }
+const list = document.getElementById('list');
+for (const [file, name, when] of SOUNDS) {
+  const row = document.createElement('div'); row.className = 'row';
+  row.innerHTML = `<div class="label"><b>${name}</b><span>${when}</span></div>
+    <button class="new">▶ New</button><button>▶ Old</button>`;
+  const [bNew, bOld] = row.querySelectorAll('button');
+  bNew.onclick = () => play(`sounds/${file}.wav`);
+  bOld.onclick = () => play(`sounds/old/${file}.wav`);
+  list.appendChild(row);
+}
+// A short sequence like real play: two pours, a wrong tap, a pour that completes a bottle, then a win.
+function moment(dir) {
+  const steps = [['pour', 0], ['pour', 900], ['wrong', 1700], ['pour', 2500], ['pop', 3000], ['pour', 3900], ['win', 4500]];
+  for (const [f, t] of steps) setTimeout(() => play(`sounds/${dir}${f}.wav`), t);
+}
+document.getElementById('seqNew').onclick = () => moment('');
+document.getElementById('seqOld').onclick = () => moment('old/');
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only the debug build talks to the computer (Metro). The release app
+         never uses the internet, so it doesn't ask for it. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Sort Preview</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #111; display: flex; align-items: center; justify-content: center; font-family: -apple-system, system-ui, sans-serif; }
+  .phone { position: relative; width: 390px; height: 844px; max-width: 100vw; max-height: 100vh; overflow: hidden; border-radius: 36px; display: flex; flex-direction: column; align-items: center; padding-top: 44px; padding-bottom: 20px; user-select: none; }
+  #bg { position: absolute; inset: 0; z-index: 0; }
+  .phone > *:not(#bg) { position: relative; z-index: 1; }
+  .header { width: 100%; padding: 12px 20px 0; display: flex; justify-content: space-between; align-items: center; }
+  .title { font-size: 28px; font-weight: 800; }
+  .sub { font-size: 13px; margin-top: 2px; }
+  .moves { font-size: 18px; font-weight: 700; margin-top: 18px; }
+  .message { font-size: 14px; margin-top: 6px; min-height: 20px; text-align: center; padding: 0 20px; }
+  .board { position: relative; margin-top: 10px; }
+  .tube { position: absolute; cursor: pointer; transition: transform 140ms; transform-origin: 28px 95px; }
+  .stream { position: absolute; width: 6px; border-radius: 3px; z-index: 5; }
+  .footer { display: flex; gap: 12px; margin-top: auto; margin-bottom: 24px; }
+  button { border: 0; padding: 12px 20px; border-radius: 14px; font-size: 16px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  button:disabled { opacity: .4; cursor: default; }
+  .overlay { position: absolute !important; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 20 !important; }
+  .card { padding: 28px; border-radius: 24px; text-align: center; min-width: 260px; }
+  .card h2 { font-size: 32px; margin: 0 0 8px; }
+  .card p { font-size: 16px; margin: 4px 0; }
+  .hbtns { display: flex; gap: 8px; }
+  button.small { padding: 9px 14px; font-size: 14px; border-radius: 12px; }
+  .stars span { color: rgba(255,255,255,0.25); } .stars span.on { color: #ffd23f; }
+  .stars.big { font-size: 44px; letter-spacing: 6px; }
+  .stars.big span { display: inline-block; animation: starpop .55s cubic-bezier(.3,1.7,.5,1) both; }
+  .stars.big span:nth-child(2) { animation-delay: .18s; } .stars.big span:nth-child(3) { animation-delay: .36s; }
+  @keyframes starpop { from { transform: scale(0); } to { transform: scale(1); } }
+  .spark { position: absolute; z-index: 20; pointer-events: none; }
+  .spark i { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; }
+  .confetti { position: absolute; top: -20px; border-radius: 2px; pointer-events: none; }
+  .levels { position: absolute !important; inset: 0; z-index: 30 !important; display: none; flex-direction: column; align-items: center; padding-top: 44px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; width: 100%; padding: 16px 20px 40px; overflow-y: auto; }
+  .tile { aspect-ratio: 1; border-radius: 16px; border: 2px solid transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; font-family: inherit; }
+  .tile .num { font-size: 22px; font-weight: 800; }
+  .tile .stars { font-size: 14px; letter-spacing: 2px; }
+  .tile:disabled { opacity: .35; }
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <svg id="bg"></svg>
+  <div class="header">
+    <div><div class="title" id="title">Color Sort</div><div class="sub" id="sub"></div></div>
+    <div class="hbtns"><button id="levelsBtn" class="small">Levels</button><button id="themeBtn" class="small"></button></div>
+  </div>
+  <div class="moves" id="moves"></div>
+  <div class="message" id="message"></div>
+  <div class="board" id="board"></div>
+  <div class="footer">
+    <button id="undo">Undo</button><button id="restart">Restart</button><button id="hint">Hint</button>
+  </div>
+  <div class="levels" id="levels">
+    <div class="header">
+      <div><div class="title" id="lvTitle">Levels</div><div class="sub" id="lvSub"></div></div>
+      <button id="lvBack" class="small">Back</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+  <div class="overlay" id="overlay">
+    <div class="card" id="card">
+      <h2 id="winTitle">Solved!</h2><div class="stars big" id="winStars"></div><p id="winMoves"></p><p id="winTip"></p><p id="winNote"></p>
+      <div style="display:flex;gap:12px;justify-content:center;margin-top:20px"><button id="again">Replay</button><button id="next">Next level</button></div>
+    </div>
+  </div>
+</div>
+<script>
+/*LOGIC*/
+
+const THEMES = {
+  space: { bgTop: '#0b0624', bgBottom: '#2b1463', text: '#f4efff', muted: '#b9a9e8', button: '#3a2380', glass: 'rgba(255,255,255,0.55)', colors: ['#ff4d8d', '#35d0ff', '#ffd23f', '#6dff7a', '#a66bff', '#ff8a3d', '#e9e6ff'] },
+  ocean: { bgTop: '#012a4a', bgBottom: '#0a7ea4', text: '#eafcff', muted: '#a6dcec', button: '#015f80', glass: 'rgba(255,255,255,0.6)', colors: ['#ff6b6b', '#ffd166', '#2ee6a6', '#c77dff', '#3a86ff', '#ff9f1c', '#f1faee'] },
+};
+const TUBE_W = 56, TUBE_H = 190, TOP_GAP = 16, LAYER_H = (TUBE_H - TOP_GAP - 4) / CAPACITY, ROW_GAP = 70, TILT = 70;
+const $ = id => document.getElementById(id);
+
+// ?level=7 starts at another level, ?date=2026-12-25 uses another day's boards.
+const params = new URLSearchParams(location.search);
+const boardW = Math.min($('phone').clientWidth, 420);
+// Saved progress lives in this browser's storage (the app uses phone storage).
+const SAVE_KEY = 'colorsort.progress';
+let saved = null;
+try { saved = decodeProgress(localStorage.getItem(SAVE_KEY)); } catch {}
+let levelNumber = Number(params.get('level')) || (saved ? saved.levelNumber : 1);
+let level, tubes, history, selected, hintMove, message, busy, pouring, pos, offset, cols, rows, themeKey = saved ? saved.themeKey : 'space';
+let stars = saved ? saved.stars : {}, unlocked = saved ? saved.unlocked : 1;
+function save() {
+  try { localStorage.setItem(SAVE_KEY, encodeProgress({ levelNumber, themeKey, board: { level, tubes, history }, stars, unlocked })); } catch {}
+}
+const starsHtml = n => [1, 2, 3].map(i => `<span class="${i <= n ? 'on' : ''}">★</span>`).join('');
+function showLevels() {
+  const t = THEMES[themeKey], total = Math.ceil((unlocked + 4) / 4) * 4;
+  const el = $('levels');
+  el.style.display = 'flex';
+  el.style.background = `linear-gradient(${t.bgTop}, ${t.bgBottom})`;
+  $('lvTitle').style.color = t.text; $('lvSub').style.color = t.muted;
+  $('lvSub').textContent = `★ ${Object.values(stars).reduce((a, b) => a + b, 0)} stars collected`;
+  $('lvBack').style.background = t.button; $('lvBack').style.color = t.text;
+  let html = '';
+  for (let n = 1; n <= total; n++) {
+    const locked = n > unlocked;
+    html += `<button class="tile" data-n="${n}" ${locked ? 'disabled' : ''} aria-label="Level ${n}${locked ? ', locked' : `, ${stars[n] || 0} stars`}" style="background:${t.button};color:${t.text};border-color:${n === levelNumber ? t.text : 'transparent'}">
+      <span class="num">${locked ? '🔒' : n}</span>${locked ? '' : `<span class="stars">${starsHtml(stars[n] || 0)}</span>`}</button>`;
+  }
+  $('grid').innerHTML = html;
+}
+$('grid').onclick = e => {
+  const b = e.target.closest('.tile');
+  if (!b || b.disabled) return;
+  const n = Number(b.dataset.n);
+  $('levels').style.display = 'none';
+  if (n !== levelNumber) startLevel(n); else render();
+};
+$('levelsBtn').onclick = () => { if (!busy) showLevels(); };
+$('lvBack').onclick = () => { $('levels').style.display = 'none'; };
+function columnsFor(count) { return count <= 6 ? 3 : Math.ceil(count / 2); }
+function startLevel(n, board = null) {
+  levelNumber = n;
+  level = board ? board.level : makeLevel(n, params.get('date') || dateKey());
+  tubes = board ? board.tubes : level.tubes; history = board ? board.history : []; selected = null; hintMove = null; message = ''; busy = false; pouring = null;
+  const count = tubes.length; cols = columnsFor(count); rows = Math.ceil(count / cols);
+  pos = tubes.map((_, i) => {
+    const row = Math.floor(i / cols), inRow = row === rows - 1 ? count - row * cols : cols, slot = boardW / cols;
+    return { x: (boardW - inRow * slot) / 2 + slot * (i % cols) + slot / 2 - TUBE_W / 2, y: row * (TUBE_H + ROW_GAP) + 40 };
+  });
+  offset = tubes.map(() => ({ x: 0, y: 0, rot: 0, lift: 0 }));
+  $('board').innerHTML = '';
+  render();
+}
+
+function tubePath(w, h, inset) {
+  const r = w / 2 - inset;
+  return `M${inset},${inset} L${inset},${h - w / 2} A${r},${r} 0 0 0 ${w - inset},${h - w / 2} L${w - inset},${inset}`;
+}
+function tubeSvg(tube, i, theme, highlight) {
+  const fill = tubePath(TUBE_W, TUBE_H, 3);
+  const layers = tube.map((c, k) => `<rect x="0" y="${TUBE_H - 2 - (k + 1) * LAYER_H}" width="${TUBE_W}" height="${LAYER_H + 0.5}" fill="${theme.colors[c]}" clip-path="url(#in${i})"/>`).join('');
+  return `<svg width="${TUBE_W}" height="${TUBE_H}"><defs><clipPath id="in${i}"><path d="${fill} Z"/></clipPath></defs>
+    <path d="${fill} Z" fill="rgba(255,255,255,0.08)"/>${layers}
+    <rect x="10" y="${TOP_GAP}" width="6" height="${TUBE_H - TOP_GAP - 30}" rx="3" fill="rgba(255,255,255,0.28)"/>
+    <path d="${tubePath(TUBE_W, TUBE_H, 1.5)}" fill="none" stroke="${highlight || theme.glass}" stroke-width="${highlight ? 3.5 : 2.5}"/></svg>`;
+}
+function drawBg() {
+  const t = THEMES[themeKey], W = $('phone').clientWidth, H = $('phone').clientHeight;
+  let s = themeKey === 'space' ? 7 : 99;
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  let dots = '';
+  for (let i = 0; i < (themeKey === 'space' ? 70 : 28); i++) {
+    const x = r() * W, y = r() * H, size = themeKey === 'space' ? 0.6 + r() * 1.6 : 3 + r() * 10, o = 0.3 + r() * 0.6;
+    dots += themeKey === 'space' ? `<circle cx="${x}" cy="${y}" r="${size}" fill="#fff" opacity="${o}"/>` : `<circle cx="${x}" cy="${y}" r="${size}" fill="none" stroke="#fff" stroke-width="1.2" opacity="${o * 0.5}"/>`;
+  }
+  $('bg').setAttribute('width', W); $('bg').setAttribute('height', H);
+  $('bg').innerHTML = `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${t.bgTop}"/><stop offset="1" stop-color="${t.bgBottom}"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#g)"/>${dots}`;
+}
+function setTransform(i, ms) {
+  const el = $('t' + i), o = offset[i];
+  el.style.transition = `transform ${ms}ms ease-out`;
+  el.style.transform = `translate(${o.x}px, ${o.y + o.lift}px) rotate(${o.rot}deg)`;
+}
+function render() {
+  const t = THEMES[themeKey], won = isSolved(tubes);
+  const got = won ? starsFor(history.length, level.par) : 0;
+  if (won) { stars[levelNumber] = Math.max(stars[levelNumber] || 0, got); unlocked = Math.max(unlocked, levelNumber + 1); }
+  save();
+  drawBg();
+  for (const id of ['title', 'moves']) $(id).style.color = t.text;
+  for (const id of ['sub', 'message']) $(id).style.color = t.muted;
+  $('sub').textContent = `Level ${levelNumber} · ${level.colors} colors`;
+  $('moves').textContent = 'Moves: ' + history.length;
+  $('message').textContent = message || (hintMove ? 'Hint: pour the white-outlined bottle into the yellow-outlined one' : 'Tap a bottle, then tap where to pour');
+  $('themeBtn').textContent = themeKey === 'space' ? 'Ocean' : 'Space';
+  document.querySelectorAll('button').forEach(b => { b.style.background = t.button; b.style.color = t.text; });
+  $('again').style.background = t.bgTop; $('next').style.background = t.colors[0]; $('next').style.color = '#1a1030';
+  $('undo').disabled = $('restart').disabled = !history.length;
+  $('hint').disabled = won;
+  const board = $('board'), boardH = rows * TUBE_H + (rows - 1) * ROW_GAP + 70;
+  // Same rule as the app: shrink the board on short screens (44 + 20 = safe areas, 230 = everything else).
+  const scale = Math.min(1, ($('phone').clientHeight - 44 - 20 - 230) / boardH);
+  board.style.width = boardW + 'px'; board.style.height = boardH + 'px';
+  board.style.transformOrigin = 'top center'; board.style.transform = `scale(${scale})`;
+  board.style.marginBottom = -(boardH * (1 - scale)) + 'px';
+  tubes.forEach((tube, i) => {
+    let el = $('t' + i);
+    if (!el) { el = document.createElement('div'); el.id = 't' + i; el.className = 'tube'; el.onclick = () => onTube(i); board.appendChild(el); }
+    el.style.left = pos[i].x + 'px'; el.style.top = pos[i].y + 'px';
+    el.style.zIndex = pouring && pouring.from === i ? 10 : 1;
+    const hl = hintMove && hintMove[0] === i ? '#ffffff' : hintMove && hintMove[1] === i ? '#ffe066' : selected === i ? '#ffffff' : null;
+    el.innerHTML = tubeSvg(tube, i, t, hl);
+  });
+  $('card').style.background = t.button; $('card').style.color = t.text;
+  $('winTitle').textContent = `Level ${levelNumber} solved!`;
+  // Only rebuild the stars when they change, so the pop-in plays once.
+  if ($('winStars').dataset.got !== String(got) + won) { $('winStars').innerHTML = starsHtml(got); $('winStars').dataset.got = String(got) + won; }
+  $('winMoves').textContent = `${history.length} moves · ${level.parIsBest ? 'best possible' : 'target'} is ${level.par}`;
+  $('winTip').textContent = got < 3 ? `Finish in ${level.par} moves for 3 stars` : '';
+  $('winTip').style.color = t.muted;
+  $('winNote').textContent = `Next level: ${levelSettings(levelNumber + 1).colors} colors`;
+  $('winNote').style.color = t.muted;
+  $('overlay').style.display = won && !pouring ? 'flex' : 'none';
+}
+// Sounds (same files as the app) and vibration (phones only).
+const SFX = {};
+for (const n of ['pour', 'pop', 'win', 'wrong']) { try { SFX[n] = new Audio('sounds/' + n + '.wav'); } catch {} }
+function play(n, vol = 1) { try { const a = SFX[n]; a.currentTime = 0; a.volume = vol; a.play().catch(() => {}); } catch {} }
+function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch {} }
+let celebrate = false;
+function sparkle(i, color) {
+  const box = document.createElement('div'); box.className = 'spark';
+  box.style.left = pos[i].x + TUBE_W / 2 + 'px'; box.style.top = pos[i].y + TOP_GAP + 'px';
+  for (let k = 0; k < 10; k++) {
+    const b = document.createElement('i'), a = (k / 10) * Math.PI * 2, r = 38 + (k % 2) * 18;
+    b.style.background = k % 2 ? '#fff' : color;
+    b.animate([{ transform: 'translate(0,0) rotate(45deg) scale(.3)', opacity: 1 },
+               { transform: `translate(${Math.cos(a) * r * .3}px,${Math.sin(a) * r * .3}px) rotate(45deg) scale(1.2)`, opacity: 1, offset: .3 },
+               { transform: `translate(${Math.cos(a) * r}px,${Math.sin(a) * r}px) rotate(45deg) scale(0)`, opacity: 0 }],
+              { duration: 700, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+    box.appendChild(b);
+  }
+  $('board').appendChild(box); setTimeout(() => box.remove(), 800);
+  const el = $('t' + i), o = offset[i], base = `translate(${o.x}px, ${o.y + o.lift}px)`;
+  el.animate([{ transform: base + ' scale(1)' }, { transform: base + ' scale(1.08)' }, { transform: base + ' scale(1)' }], { duration: 380, easing: 'ease-out' });
+}
+function confetti() {
+  const ov = $('overlay'), W = $('phone').clientWidth, H = $('phone').clientHeight, colors = THEMES[themeKey].colors;
+  for (let k = 0; k < 48; k++) {
+    const c = document.createElement('div'); c.className = 'confetti';
+    const w = 6 + Math.random() * 6, h = 10 + Math.random() * 8, drift = (Math.random() - .5) * 120, spin = (Math.random() < .5 ? -1 : 1) * (360 + Math.random() * 540);
+    Object.assign(c.style, { left: Math.random() * W + 'px', width: w + 'px', height: h + 'px', background: colors[k % colors.length] });
+    c.animate([{ transform: 'translate(0,0) rotate(0)' }, { transform: `translate(${drift}px,${H + 40}px) rotate(${spin}deg)` }],
+              { duration: 1600 + Math.random() * 1200, delay: Math.random() * 400, easing: 'cubic-bezier(.55,0,1,.45)', fill: 'both' });
+    ov.insertBefore(c, ov.firstChild); setTimeout(() => c.remove(), 3200);
+  }
+}
+function lift(i, up) { offset[i].lift = up ? -22 : 0; setTransform(i, 140); }
+function doPour(from, to) {
+  busy = true; hintMove = null; message = '';
+  const color = topColor(tubes[from]), amount = pourAmount(tubes, from, to), after = pour(tubes, from, to), before = tubes;
+  const side = pos[to].x >= pos[from].x ? 1 : -1, rad = TILT * Math.PI / 180;
+  const mouthX = (TUBE_H / 2) * Math.sin(rad), mouthY = (TUBE_H / 2) * Math.cos(rad);
+  pouring = { from, to }; render();
+  Object.assign(offset[from], { x: pos[to].x - pos[from].x - side * mouthX, y: pos[to].y - pos[from].y - 26 + mouthY - TUBE_H / 2, rot: side * TILT, lift: 0 });
+  setTransform(from, 320);
+  setTimeout(() => {
+    const surface = pos[to].y + TUBE_H - 2 - before[to].length * LAYER_H;
+    play('pour', .7); buzz(12);
+    const st = document.createElement('div'); st.className = 'stream';
+    Object.assign(st.style, { left: pos[to].x + TUBE_W / 2 - 3 + 'px', top: pos[to].y - 26 + 'px', height: surface - pos[to].y + 26 + 'px', background: THEMES[themeKey].colors[color] });
+    $('board').appendChild(st);
+    tubes = after; history.push(before); render();
+    const filled = after[to].length === CAPACITY && after[to].every(c => c === after[to][0]), levelWon = isSolved(after);
+    if (filled) { sparkle(to, THEMES[themeKey].colors[color]); if (!levelWon) { play('pop'); buzz([0, 25, 50, 25]); } }
+    setTimeout(() => {
+      st.remove();
+      Object.assign(offset[from], { x: 0, y: 0, rot: 0 });
+      setTransform(from, 300);
+      setTimeout(() => {
+        pouring = null; busy = false;
+        if (isSolved(tubes)) { celebrate = true; play('win'); buzz([0, 60, 90, 60, 90, 140]); }
+        render();
+        if (celebrate) confetti();
+      }, 300);
+    }, 180 + amount * 120);
+  }, 320);
+}
+function onTube(i) {
+  if (busy || isSolved(tubes)) return;
+  message = '';
+  if (selected === null) { if (!tubes[i].length) { render(); return; } selected = i; render(); lift(i, true); return; }
+  if (selected === i) { selected = null; render(); lift(i, false); return; }
+  if (canPour(tubes, selected, i)) { const f = selected; selected = null; doPour(f, i); return; }
+  // Wrong target: shake the lifted tube, say why, and keep it selected.
+  message = pourBlockedReason(tubes, selected, i); render();
+  play('wrong', .6); buzz([0, 40, 60, 40]);
+  const el = $('t' + selected), o = offset[selected], base = `translate(${o.x}px, ${o.y + o.lift}px)`;
+  el.animate([0, 10, -10, 8, -8, 0].map(v => ({ transform: `${base} translateX(${v}px)` })), { duration: 250 });
+}
+function clearSel() { if (selected !== null) lift(selected, false); selected = null; hintMove = null; message = ''; }
+$('undo').onclick = () => { if (busy || !history.length) return; clearSel(); tubes = history.pop(); render(); };
+$('restart').onclick = $('again').onclick = () => { if (busy) return; clearSel(); tubes = level.tubes; history = []; render(); };
+$('hint').onclick = () => { if (busy || isSolved(tubes)) return; clearSel(); const h = hint(tubes); if (h) hintMove = h; else message = 'No way to win from here. Try Undo or Restart.'; render(); };
+$('themeBtn').onclick = () => { themeKey = themeKey === 'space' ? 'ocean' : 'space'; render(); };
+$('next').onclick = () => startLevel(levelNumber + 1);
+startLevel(levelNumber, saved && saved.levelNumber === levelNumber ? saved.board : null);
+</script>
+</body>
+</html>
