@@ -1,10 +1,10 @@
 # PixiPlay
 
-16 fun games in one Android app: puzzles, arcade, board games and games for kids.
+18 fun games in one Android app: puzzles, arcade, board games and games for kids.
 No ads, no accounts, works offline.
 
 **Games:** Board Race, Bubble Shooter, Color Sort, Block Fit, Snake, Merge Numbers, Space Dodge,
-Memory Match, Sudoku, Dots & Boxes, Tile Slide, Pixel Logic, Crossword, Word Search, Number Pop, Dress Up.
+Memory Match, Sudoku, Dots & Boxes, Tile Slide, Pixel Logic, Crossword, Word Search, Time Twin, Seesaw Balance, Number Pop, Dress Up.
 Coins, sound settings and themes are shared by every game.
 
 Built with React Native (no Expo).

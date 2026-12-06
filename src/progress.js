@@ -10,6 +10,8 @@ import { validRound as validPixelRound } from './pixel/logic.js';
 import { validRound as validSudokuRound } from './sudoku/logic.js';
 import { validRound as validCrosswordRound } from './crossword/logic.js';
 import { validRound as validWordSearchRound } from './wordsearch/logic.js';
+import { validRound as validTimeTwinRound } from './timetwin/logic.js';
+import { validRound as validSeesawRound } from './seesaw/logic.js';
 import { validGame as validDots } from './dots/logic.js';
 import { validRound as validMemoryRound } from './memory/logic.js';
 import { validGame as validLudo } from './ludo/logic.js';
@@ -101,6 +103,14 @@ function validBoard(board) {
 //   wordsearch: {
 //     levels: { stars, unlocked },     best stars per level; highest open level
 //     round: { level, found, mistakes, hints }, the level in progress, or null
+//   }
+//   timetwin: {
+//     levels: { stars, unlocked },     best stars per level; highest open level
+//     round: { level, ghosts, path },  the level in progress, or null
+//   }
+//   seesaw: {
+//     levels: { stars, unlocked },     best stars per level; highest open level
+//     round: { level, placed, tries }, the level in progress, or null
 //   }
 //   space: { levels: { stars, unlocked } }  (an action game: no level is saved halfway)
 //   dots: { size, game, wins: [p1, p2], draws,   (2 players on one phone)
@@ -318,6 +328,25 @@ export function decodeProgress(text) {
         ? ws.round
         : null,
   };
+  const tt = data.timetwin;
+  const timetwinLevels = decodeLevels(tt?.levels);
+  const timetwin = {
+    levels: timetwinLevels,
+    round:
+      tt?.round?.level <= timetwinLevels.unlocked &&
+      validTimeTwinRound(tt.round)
+        ? tt.round
+        : null,
+  };
+  const sw = data.seesaw;
+  const seesawLevels = decodeLevels(sw?.levels);
+  const seesaw = {
+    levels: seesawLevels,
+    round:
+      sw?.round?.level <= seesawLevels.unlocked && validSeesawRound(sw.round)
+        ? sw.round
+        : null,
+  };
   const mm = data.memory;
   const memoryLevels = decodeLevels(mm?.levels);
   const memory = {
@@ -343,6 +372,8 @@ export function decodeProgress(text) {
     sudoku,
     crossword,
     wordsearch,
+    timetwin,
+    seesaw,
     space: { levels: decodeLevels(data.space?.levels) },
     pop: { levels: decodeLevels(data.pop?.levels) },
     snake: { levels: decodeLevels(data.snake?.levels) },

@@ -16,6 +16,8 @@ import Pixel from './pixel/Pixel';
 import Sudoku from './sudoku/Sudoku';
 import Crossword from './crossword/Crossword';
 import WordSearch from './wordsearch/WordSearch';
+import TimeTwin from './timetwin/TimeTwin';
+import Seesaw from './seesaw/Seesaw';
 import Space from './space/Space';
 import Dressup from './dressup/Dressup';
 import Pop from './pop/Pop';
@@ -47,6 +49,8 @@ const NEW_PLAYER = {
   sudoku: { levels: { stars: {}, unlocked: 1 }, round: null },
   crossword: { levels: { stars: {}, unlocked: 1 }, round: null },
   wordsearch: { levels: { stars: {}, unlocked: 1 }, round: null },
+  timetwin: { levels: { stars: {}, unlocked: 1 }, round: null },
+  seesaw: { levels: { stars: {}, unlocked: 1 }, round: null },
   space: { levels: { stars: {}, unlocked: 1 } },
   dressup: { levels: { stars: {}, unlocked: 1 }, gender: 'girl' },
   pop: { levels: { stars: {}, unlocked: 1 } },
@@ -69,7 +73,7 @@ const NEW_PLAYER = {
 export default function Main() {
   // null while progress loads from the phone.
   const [progress, setProgress] = useState(null);
-  const [screen, setScreen] = useState('home'); // 'home', 'colorsort', 'blockfit', 'tileslide', 'merge', 'pixel', 'sudoku', 'crossword', 'wordsearch', 'space', 'dressup', 'pop', 'dots', 'snake', 'memory', 'bubble' or 'ludo'
+  const [screen, setScreen] = useState('home'); // 'home', 'colorsort', 'blockfit', 'tileslide', 'merge', 'pixel', 'sudoku', 'crossword', 'wordsearch', 'timetwin', 'seesaw', 'space', 'dressup', 'pop', 'dots', 'snake', 'memory', 'bubble' or 'ludo'
 
   useEffect(() => {
     loadProgress().then(saved => setProgress(saved || NEW_PLAYER));
@@ -154,6 +158,14 @@ export default function Main() {
         setProgress={setProgress}
         onHome={goHome}
       />
+    );
+  if (screen === 'timetwin')
+    return (
+      <TimeTwin progress={progress} setProgress={setProgress} onHome={goHome} />
+    );
+  if (screen === 'seesaw')
+    return (
+      <Seesaw progress={progress} setProgress={setProgress} onHome={goHome} />
     );
   if (screen === 'space')
     return (

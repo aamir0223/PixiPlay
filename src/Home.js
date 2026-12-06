@@ -99,6 +99,8 @@ const TILES = {
   'Pixel Logic': ['#ffffff', '#e0d6f5'],
   Crossword: ['#5d78ff', '#2a3bcc'],
   'Word Search': ['#ffe27a', '#f0a21f'],
+  'Time Twin': ['#c4f59a', '#3b9f4f'],
+  'Seesaw Balance': ['#8fe3ff', '#7a5cff'],
   'Number Pop': ['#b3ecff', '#4fb2ee'],
   'Dress Up': ['#ffe0ee', '#ff95c2'],
 };
@@ -305,6 +307,35 @@ function WordSearchIcon() {
             <Text style={styles.miniNum}>{ch}</Text>
           </View>
         ))}
+    </View>
+  );
+}
+
+function TimeTwinIcon() {
+  // You, your ghost, a plate and a door.
+  return (
+    <View style={[styles.icon, styles.miniGrid, styles.wsPanel]}>
+      <View style={styles.ttDoor} />
+      <View style={styles.ttPlate} />
+      <View style={styles.ttGhost} />
+      <View style={styles.ttPlayer} />
+    </View>
+  );
+}
+
+function SeesawIcon() {
+  // A tilted beam on a post, with two weights.
+  return (
+    <View style={[styles.icon, styles.miniGrid, styles.seesawIcon]}>
+      <View style={styles.seesawPost} />
+      <View style={styles.seesawBeam}>
+        <View style={[styles.seesawBlock, styles.seesawLeft]}>
+          <Text style={styles.miniNum}>3</Text>
+        </View>
+        <View style={[styles.seesawBlock, styles.seesawRight]}>
+          <Text style={styles.miniNum}>2</Text>
+        </View>
+      </View>
     </View>
   );
 }
@@ -717,6 +748,28 @@ export default function Home({ progress, setProgress, onOpen }) {
             <WordSearchIcon />
           </GameCard>
           <GameCard
+            title="Time Twin"
+            line="Team up with your past self to reach the exit"
+            info={`Level ${
+              progress.timetwin.levels.unlocked
+            }  ·  ★ ${totalStars(progress.timetwin.levels.stars)}`}
+            theme={theme}
+            onPress={() => onOpen('timetwin')}
+          >
+            <TimeTwinIcon />
+          </GameCard>
+          <GameCard
+            title="Seesaw Balance"
+            line="Place the weights to balance the seesaw"
+            info={`Level ${progress.seesaw.levels.unlocked}  ·  ★ ${totalStars(
+              progress.seesaw.levels.stars,
+            )}`}
+            theme={theme}
+            onPress={() => onOpen('seesaw')}
+          >
+            <SeesawIcon />
+          </GameCard>
+          <GameCard
             title="Number Pop"
             line="Pop the balloon with the right answer"
             info={`Level ${progress.pop.levels.unlocked}  ·  ★ ${totalStars(
@@ -927,6 +980,79 @@ const styles = StyleSheet.create({
   crossCell: { backgroundColor: '#f3f0ff' },
   wsPanel: { backgroundColor: '#f3f0ff', borderRadius: 8, overflow: 'hidden' },
   wsCell: { backgroundColor: 'transparent' },
+  seesawIcon: { backgroundColor: '#f3f0ff', borderRadius: 8, overflow: 'hidden' },
+  seesawPost: {
+    position: 'absolute',
+    left: 19,
+    top: 33,
+    width: 0,
+    height: 0,
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderBottomWidth: 14,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: '#8d86b0',
+  },
+  seesawBeam: {
+    position: 'absolute',
+    left: 4,
+    top: 31,
+    width: 43,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#f2b400',
+    transform: [{ rotate: '-9deg' }],
+  },
+  seesawBlock: {
+    position: 'absolute',
+    bottom: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 4,
+  },
+  seesawLeft: { left: 2, width: 17, height: 17, backgroundColor: '#ff6b8b' },
+  seesawRight: { right: 2, width: 13, height: 13, backgroundColor: '#2fc4f0' },
+  ttDoor: {
+    position: 'absolute',
+    right: 5,
+    top: 6,
+    width: 9,
+    height: 39,
+    borderRadius: 4,
+    backgroundColor: '#ff5d8f',
+  },
+  ttPlate: {
+    position: 'absolute',
+    left: 6,
+    bottom: 6,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    borderWidth: 3,
+    borderColor: '#2fc4f0',
+  },
+  ttGhost: {
+    position: 'absolute',
+    left: 4,
+    bottom: 4,
+    width: 19,
+    height: 19,
+    borderRadius: 10,
+    backgroundColor: '#4f8dff',
+    opacity: 0.55,
+  },
+  ttPlayer: {
+    position: 'absolute',
+    left: 22,
+    top: 9,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#6a3df0',
+    borderWidth: 2,
+    borderColor: '#ffffff',
+  },
   wsPill: {
     position: 'absolute',
     left: 1,
