@@ -98,6 +98,7 @@ const TILES = {
   'Tile Slide': ['#46dcb9', '#14937a'],
   'Pixel Logic': ['#ffffff', '#e0d6f5'],
   Crossword: ['#5d78ff', '#2a3bcc'],
+  'Word Search': ['#ffe27a', '#f0a21f'],
   'Number Pop': ['#b3ecff', '#4fb2ee'],
   'Dress Up': ['#ffe0ee', '#ff95c2'],
 };
@@ -278,6 +279,32 @@ function CrosswordIcon() {
             </View>
           ),
         )}
+    </View>
+  );
+}
+
+function WordSearchIcon() {
+  // FOX hidden in a tiny grid, circled.
+  const rows = ['SUN', 'FOX', 'PIG'];
+  return (
+    <View style={[styles.icon, styles.miniGrid, styles.wsPanel]}>
+      <View style={styles.wsPill} />
+      {rows
+        .join('')
+        .split('')
+        .map((ch, i) => (
+          <View
+            key={i}
+            style={[
+              styles.miniCell,
+              styles.miniTile,
+              styles.wsCell,
+              { left: (i % 3) * 17, top: Math.floor(i / 3) * 17 },
+            ]}
+          >
+            <Text style={styles.miniNum}>{ch}</Text>
+          </View>
+        ))}
     </View>
   );
 }
@@ -679,6 +706,17 @@ export default function Home({ progress, setProgress, onOpen }) {
             <CrosswordIcon />
           </GameCard>
           <GameCard
+            title="Word Search"
+            line="Slide over the letters to find hidden words"
+            info={`Level ${
+              progress.wordsearch.levels.unlocked
+            }  ·  ★ ${totalStars(progress.wordsearch.levels.stars)}`}
+            theme={theme}
+            onPress={() => onOpen('wordsearch')}
+          >
+            <WordSearchIcon />
+          </GameCard>
+          <GameCard
             title="Number Pop"
             line="Pop the balloon with the right answer"
             info={`Level ${progress.pop.levels.unlocked}  ·  ★ ${totalStars(
@@ -887,6 +925,17 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-45deg' }],
   },
   crossCell: { backgroundColor: '#f3f0ff' },
+  wsPanel: { backgroundColor: '#f3f0ff', borderRadius: 8, overflow: 'hidden' },
+  wsCell: { backgroundColor: 'transparent' },
+  wsPill: {
+    position: 'absolute',
+    left: 1,
+    top: 19,
+    width: 49,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#ff9fbf',
+  },
   sudokuIcon: { width: 52, height: 52, borderWidth: 2, borderRadius: 4 },
   sudokuCell: {
     position: 'absolute',

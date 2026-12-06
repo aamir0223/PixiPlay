@@ -38,7 +38,7 @@ For every new version: raise `versionCode` by 1 (and `versionName`, e.g. 1.0.1) 
 
 ## 3. Create the app in Play Console
 
-- **App name:** PixiPlay: 15 Fun Games
+- **App name:** PixiPlay: 16 Fun Games
 - **Default language:** English (United States)
 - **App or game:** Game
 - **Free or paid:** Free
@@ -46,15 +46,15 @@ For every new version: raise `versionCode` by 1 (and `versionName`, e.g. 1.0.1) 
 
 ## 4. Store listing
 
-**App name** (max 30): `PixiPlay: 15 Fun Games`
+**App name** (max 30): `PixiPlay: 16 Fun Games`
 
 **Short description** (max 80):
-`15 games in one: puzzles, arcade, board games & kids' fun. No ads, play offline!`
+`16 games in one: puzzles, arcade, board games & kids' fun. No ads, play offline!`
 
 **Full description** (max 4000):
 
 ```
-PixiPlay is 15 fun games in one colorful app – puzzles, arcade classics, board games and games for kids. No ads, no accounts, no internet needed. Just pick a game and play!
+PixiPlay is 16 fun games in one colorful app – puzzles, arcade classics, board games and games for kids. No ads, no accounts, no internet needed. Just pick a game and play!
 
 🧩 PUZZLES
 • Color Sort – pour the colors until every bottle holds one
@@ -64,6 +64,7 @@ PixiPlay is 15 fun games in one colorful app – puzzles, arcade classics, board
 • Pixel Logic – use the number clues to reveal a hidden picture
 • Sudoku – from easy 4×4 boards to classic 9×9
 • Crossword – read the clues and fill in the words
+• Word Search – slide over the letters to find the hidden words
 • Memory Match – turn over cards and find the pairs
 
 🕹️ ARCADE

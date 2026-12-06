@@ -15,6 +15,7 @@ import Merge from './merge/Merge';
 import Pixel from './pixel/Pixel';
 import Sudoku from './sudoku/Sudoku';
 import Crossword from './crossword/Crossword';
+import WordSearch from './wordsearch/WordSearch';
 import Space from './space/Space';
 import Dressup from './dressup/Dressup';
 import Pop from './pop/Pop';
@@ -45,6 +46,7 @@ const NEW_PLAYER = {
   pixel: { levels: { stars: {}, unlocked: 1 }, round: null },
   sudoku: { levels: { stars: {}, unlocked: 1 }, round: null },
   crossword: { levels: { stars: {}, unlocked: 1 }, round: null },
+  wordsearch: { levels: { stars: {}, unlocked: 1 }, round: null },
   space: { levels: { stars: {}, unlocked: 1 } },
   dressup: { levels: { stars: {}, unlocked: 1 }, gender: 'girl' },
   pop: { levels: { stars: {}, unlocked: 1 } },
@@ -67,7 +69,7 @@ const NEW_PLAYER = {
 export default function Main() {
   // null while progress loads from the phone.
   const [progress, setProgress] = useState(null);
-  const [screen, setScreen] = useState('home'); // 'home', 'colorsort', 'blockfit', 'tileslide', 'merge', 'pixel', 'sudoku', 'crossword', 'space', 'dressup', 'pop', 'dots', 'snake', 'memory', 'bubble' or 'ludo'
+  const [screen, setScreen] = useState('home'); // 'home', 'colorsort', 'blockfit', 'tileslide', 'merge', 'pixel', 'sudoku', 'crossword', 'wordsearch', 'space', 'dressup', 'pop', 'dots', 'snake', 'memory', 'bubble' or 'ludo'
 
   useEffect(() => {
     loadProgress().then(saved => setProgress(saved || NEW_PLAYER));
@@ -140,6 +142,14 @@ export default function Main() {
   if (screen === 'crossword')
     return (
       <Crossword
+        progress={progress}
+        setProgress={setProgress}
+        onHome={goHome}
+      />
+    );
+  if (screen === 'wordsearch')
+    return (
+      <WordSearch
         progress={progress}
         setProgress={setProgress}
         onHome={goHome}

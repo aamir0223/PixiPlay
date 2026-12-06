@@ -9,6 +9,7 @@ import { validRound as validMergeRound } from './merge/logic.js';
 import { validRound as validPixelRound } from './pixel/logic.js';
 import { validRound as validSudokuRound } from './sudoku/logic.js';
 import { validRound as validCrosswordRound } from './crossword/logic.js';
+import { validRound as validWordSearchRound } from './wordsearch/logic.js';
 import { validGame as validDots } from './dots/logic.js';
 import { validRound as validMemoryRound } from './memory/logic.js';
 import { validGame as validLudo } from './ludo/logic.js';
@@ -96,6 +97,10 @@ function validBoard(board) {
 //   crossword: {
 //     levels: { stars, unlocked },     best stars per level; highest open level
 //     round: { level, cells, mistakes }, the level in progress, or null
+//   }
+//   wordsearch: {
+//     levels: { stars, unlocked },     best stars per level; highest open level
+//     round: { level, found, mistakes, hints }, the level in progress, or null
 //   }
 //   space: { levels: { stars, unlocked } }  (an action game: no level is saved halfway)
 //   dots: { size, game, wins: [p1, p2], draws,   (2 players on one phone)
@@ -303,6 +308,16 @@ export function decodeProgress(text) {
         ? cw.round
         : null,
   };
+  const ws = data.wordsearch;
+  const wordsearchLevels = decodeLevels(ws?.levels);
+  const wordsearch = {
+    levels: wordsearchLevels,
+    round:
+      ws?.round?.level <= wordsearchLevels.unlocked &&
+      validWordSearchRound(ws.round)
+        ? ws.round
+        : null,
+  };
   const mm = data.memory;
   const memoryLevels = decodeLevels(mm?.levels);
   const memory = {
@@ -327,6 +342,7 @@ export function decodeProgress(text) {
     pixel,
     sudoku,
     crossword,
+    wordsearch,
     space: { levels: decodeLevels(data.space?.levels) },
     pop: { levels: decodeLevels(data.pop?.levels) },
     snake: { levels: decodeLevels(data.snake?.levels) },
