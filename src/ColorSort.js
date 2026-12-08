@@ -49,6 +49,7 @@ import {
   shared,
 } from './ui';
 import { HowToPlay } from './GameMenu';
+import { prepareInterstitial, showInterstitialThen } from './ads';
 
 const TUBE_W = 56;
 const TUBE_H = 190;
@@ -251,6 +252,9 @@ function columnsFor(count) {
 // The Color Sort game: levels, the daily puzzle and the levels screen.
 // `progress` is the whole saved progress (see progress.js), owned by Main.
 export default function ColorSort({ progress, setProgress, onHome }) {
+  useEffect(() => {
+    prepareInterstitial();
+  }, []);
   const [showLevels, setShowLevels] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [mode, setMode] = useState('level'); // 'level' or 'daily'
@@ -362,11 +366,13 @@ export default function ColorSort({ progress, setProgress, onHome }) {
         onOpenDaily={() => setMode('daily')}
         onBackToLevels={() => setMode('level')}
         onNext={() =>
-          setProgress(p => ({
-            ...p,
-            levelNumber: p.levelNumber + 1,
-            board: null,
-          }))
+          showInterstitialThen(() =>
+            setProgress(p => ({
+              ...p,
+              levelNumber: p.levelNumber + 1,
+              board: null,
+            })),
+          )
         }
       />
       {showSettings && (

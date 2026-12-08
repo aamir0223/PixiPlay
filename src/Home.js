@@ -21,6 +21,7 @@ import {
 import { totalStars } from './themes';
 import { Character } from './dressup/art';
 import { LogoMark } from './brand';
+import { FreeCoinsButton, HomeBanner } from './ads';
 import Svg, {
   ClipPath,
   Defs,
@@ -592,6 +593,7 @@ export default function Home({ progress, setProgress, onOpen }) {
         style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
       >
+        <FreeCoinsButton setProgress={setProgress} theme={theme} />
         <View style={styles.list}>
           <GameCard
             title="Board Race"
@@ -797,6 +799,8 @@ export default function Home({ progress, setProgress, onOpen }) {
           Coins, sound and themes are shared by every game.
         </Text>
       </ScrollView>
+
+      <HomeBanner />
 
       {showSettings && (
         <SettingsPanel

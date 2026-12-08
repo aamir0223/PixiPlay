@@ -1,5 +1,5 @@
 // The first screen of a level game: title, coins, settings and the level grid.
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   BackHandler,
   Modal,
@@ -13,6 +13,11 @@ import {
 import { Text } from './text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { totalStars } from './themes';
+import {
+  FreeCoinsButton,
+  prepareInterstitial,
+  showInterstitialThen,
+} from './ads';
 import {
   Background,
   Button,
@@ -170,6 +175,7 @@ export function GameMenu({
         </View>
       </View>
       <ScrollView style={styles.scroll}>
+        <FreeCoinsButton setProgress={setProgress} theme={theme} />
         {rules && (
           <HowToPlay
             gameKey={gameKey}
@@ -204,11 +210,28 @@ export function GameMenu({
 // Which level is being played (null = the menu), and Android's back button
 // going from a level back to the menu.
 export function usePlaying() {
-  const [playing, setPlaying] = useState(null);
+  const [playing, setPlayingNow] = useState(null);
+  useEffect(() => {
+    prepareInterstitial();
+  }, []);
+  // Going on to a higher level number (the "Next level" button) first gives
+  // the full-screen ad a chance to show.
+  const setPlaying = useCallback(
+    next => {
+      if (
+        typeof playing === 'number' &&
+        typeof next === 'number' &&
+        next > playing
+      )
+        showInterstitialThen(() => setPlayingNow(next));
+      else setPlayingNow(next);
+    },
+    [playing],
+  );
   useEffect(() => {
     if (playing === null) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setPlaying(null);
+      setPlayingNow(null);
       return true;
     });
     return () => sub.remove();

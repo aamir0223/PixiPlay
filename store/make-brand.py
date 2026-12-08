@@ -47,7 +47,7 @@ open('feature-graphic.svg', 'w').write(
     '<rect width="1024" height="500" fill="url(#bg)"/><rect width="1024" height="500" fill="url(#glow)"/>'
     + pix_svg + mark(80, 105, 290)
     + '<text x="440" y="235" font-family="PB" font-size="112" letter-spacing="-3"><tspan fill="#ffffff">Pixi</tspan><tspan fill="#ffd23f">Play</tspan></text>'
-    + '<text x="446" y="300" font-family="PBo" font-size="38" fill="#ffffff">15 fun games in one app</text>'
+    + '<text x="446" y="300" font-family="PBo" font-size="38" fill="#ffffff">Fun games in one app</text>'
     + '<text x="446" y="352" font-family="PBo" font-size="25" fill="#ffffff" fill-opacity="0.85">Puzzles · Arcade · Board games · Kids</text>'
     + '</svg>')
 

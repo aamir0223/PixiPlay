@@ -4,7 +4,10 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 // Safe-area stand-in: reports fixed screen edges so the app renders in tests.
-jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+jest.mock(
+  'react-native-safe-area-context',
+  () => require('react-native-safe-area-context/jest/mock').default,
+);
 
 // Sound stand-in: tests have no speaker.
 jest.mock('react-native-sound', () => {
@@ -22,4 +25,28 @@ jest.mock('react-native-sound', () => {
     play() {}
   }
   return { __esModule: true, default: Sound };
+});
+
+// Ads stand-in: tests have no ad network, so the banner renders nothing.
+jest.mock('react-native-google-mobile-ads', () => {
+  const fakeAd = () => ({
+    addAdEventListener: () => () => {},
+    load: () => {},
+    show: () => {},
+  });
+  const mobileAds = () => ({
+    setRequestConfiguration: () => Promise.resolve(),
+    initialize: () => Promise.resolve([]),
+  });
+  return {
+    __esModule: true,
+    default: mobileAds,
+    BannerAd: () => null,
+    AdEventType: { LOADED: 'loaded', ERROR: 'error', CLOSED: 'closed' },
+    RewardedAdEventType: { LOADED: 'rewarded_loaded', EARNED_REWARD: 'earned' },
+    InterstitialAd: { createForAdRequest: () => fakeAd() },
+    RewardedAd: { createForAdRequest: () => fakeAd() },
+    BannerAdSize: { ANCHORED_ADAPTIVE_BANNER: 'ANCHORED_ADAPTIVE_BANNER' },
+    MaxAdContentRating: { G: 'G' },
+  };
 });

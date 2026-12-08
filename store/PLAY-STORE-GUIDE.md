@@ -38,7 +38,7 @@ For every new version: raise `versionCode` by 1 (and `versionName`, e.g. 1.0.1) 
 
 ## 3. Create the app in Play Console
 
-- **App name:** PixiPlay: 18 Fun Games
+- **App name:** PixiPlay: Fun Games
 - **Default language:** English (United States)
 - **App or game:** Game
 - **Free or paid:** Free
@@ -46,15 +46,15 @@ For every new version: raise `versionCode` by 1 (and `versionName`, e.g. 1.0.1) 
 
 ## 4. Store listing
 
-**App name** (max 30): `PixiPlay: 18 Fun Games`
+**App name** (max 30): `PixiPlay: Fun Games`
 
 **Short description** (max 80):
-`18 games in one: puzzles, arcade, board games & kids' fun. No ads, play offline!`
+`Puzzles, arcade, board games & kids' fun, all in one. Free, no accounts!`
 
 **Full description** (max 4000):
 
 ```
-PixiPlay is 18 fun games in one colorful app – puzzles, arcade classics, board games and games for kids. No ads, no accounts, no internet needed. Just pick a game and play!
+PixiPlay is a colorful collection of fun games – puzzles, arcade classics, board games and games for kids. Free to play, no accounts. Just pick a game and play!
 
 🧩 PUZZLES
 • Color Sort – pour the colors until every bottle holds one
@@ -87,8 +87,8 @@ PixiPlay is 18 fun games in one colorful app – puzzles, arcade classics, board
 • Win stars and coins in every game – one shared coin wallet
 • Unlock beautiful themes: Space, Ocean, Forest, Candy and Sunset
 • Daily Color Sort puzzle to keep your streak going
-• Works fully offline – perfect for travel
-• Family-friendly: no ads, no in-app purchases, no personal data collected
+• Games work offline – perfect for travel
+• Family-friendly: child-safe ads only (a home banner, a short ad between levels, and optional watch-an-ad-for-coins); no in-app purchases
 
 Download PixiPlay and find your new favourite game!
 ```
@@ -96,7 +96,7 @@ Download PixiPlay and find your new favourite game!
 **Graphics**
 - App icon: `play-store-icon-512.png`
 - Feature graphic: `play-feature-graphic-1024x500.png`
-- Phone screenshots: everything in `screenshots/` (1080 × 1920)
+- Phone screenshots: everything in `screenshots/` (8 files, 1080 × 1920; Play allows at most 8). `make-screenshots.py` rebuilds the frames from raw emulator captures
 
 **Category:** Games › Puzzle   **Tags:** Puzzle, Casual, Board, Arcade, Educational
 
@@ -111,7 +111,7 @@ Free hosting: GitHub Pages or Google Sites.
 | Section | Answer |
 |---|---|
 | Privacy policy | Your hosted `privacy-policy.html` link |
-| Ads | **No**, my app does not contain ads |
+| Ads | **Yes**, my app contains ads (banner, between-level and rewarded) |
 | App access | All functionality is available without special access |
 | Content rating | Fill in the questionnaire as below |
 | Target audience | Ages **6–8, 9–12, 13–15, 16–17, 18+** |
@@ -129,15 +129,25 @@ digital purchases, unrestricted internet. Expected rating: **Everyone / PEGI 3**
 (Board Race uses dice, but there's no betting or money, so it isn't gambling.)
 
 **Target audience:** because the ages include under 13, the app follows Google's
-**Families policy**. PixiPlay already meets it: no ads, no data collection, no
-internet, no links out of the app, no chat. When asked "Could your app unintentionally
+**Families policy**. PixiPlay meets it: the ads are child-directed, non-personalised AdMob
+banner, between-level and rewarded ads (the app sets the child-directed and under-age flags), no links out of the app, no chat. When asked "Could your app unintentionally
 appeal to children?" this no longer applies because you chose child age groups.
 
 **Data safety form**
-- Does your app collect or share any of the required user data types? **No**
-- Is all of the user data collected by your app encrypted in transit? (not shown when nothing is collected)
-- Do you provide a way for users to request that their data is deleted? (not needed: nothing is collected)
-- Result shown on the store: **"No data collected · No data shared with third parties"**
+The app now uses Google AdMob, so "nothing collected" is no longer true. Follow Google's
+page **"Data disclosure for AdMob"** (search that title) and tick what it lists for the
+Google Mobile Ads SDK. Typically:
+- Collects or shares data? **Yes**
+- **Device or other IDs** (collected and shared, purpose **Advertising or marketing**; not optional)
+- **App activity / App info and performance** (diagnostics) if that page lists them
+- Everything is encrypted in transit: **Yes**
+- Users can ask for deletion: no personal data is stored by us, so answer per the form's wording
+- Because the audience includes children, also complete the **Families** questions honestly:
+  ads are child-directed and non-personalised.
+
+**Before the release with ads:** replace the Google TEST ad ids with your own: three ad units (banner, interstitial,
+rewarded) in `src/ads.js`, and your AdMob app id in `app.json`. Test ads earn nothing and Play may reject a release that ships test ids.
+Raise `versionCode` first.
 
 ## 6. Testing before going live
 
