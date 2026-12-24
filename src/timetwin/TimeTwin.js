@@ -1,13 +1,8 @@
 // Time Twin: walk to the exit with the help of ghosts of your own past walks.
 // Plates open doors of the same color while everyone's standing on them.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Pressable,
-  StatusBar,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Image, Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import { useScreenSize } from '../screen';
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
@@ -15,8 +10,6 @@ import { winReward } from '../coins';
 import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
   Background,
-  Button,
-  CoinPill,
   Confetti,
   PopStars,
   THEMES,
@@ -25,6 +18,14 @@ import {
   QuitPopup,
 } from '../ui';
 import { SettingsPanel } from '../SettingsPage';
+import {
+  Action,
+  CoinsPlus,
+  GameSign,
+  MoreCoins,
+  RoundButton,
+} from '../GameTop';
+import Ghost from '../ghostmaze/Ghost';
 import {
   ghostAt,
   isWon,
@@ -37,14 +38,21 @@ import {
   starsFor,
   undo,
 } from './logic';
-import { NAVY } from '../premium';
 import { skinned } from '../skin';
 
-const FLOOR = '#f3f0ff';
-const WALL = '#2b1d5c';
 const INK = '#130a3a';
-const PLAYER = '#6a3df0';
+const ART = {
+  logo: require('../art/timetwin/logo.png'),
+  hero: require('../art/timetwin/hero.png'),
+  exit: require('../art/timetwin/exit.png'),
+};
 const COLORS = { a: '#ff5d8f', b: '#2fc4f0', c: '#f2b400' };
+// The maze walls stay purple in every theme (styles in `skinned` are recolored).
+const STONE = {
+  backgroundColor: '#8a6fe0',
+  borderColor: '#b9a5ff',
+  borderBottomColor: '#5a3fb0',
+};
 const GHOSTS = ['#4f8dff', '#ff7ac0', '#47c96b', '#ff9a3c'];
 
 function timeTwinRules() {
@@ -72,32 +80,33 @@ function timeTwinRules() {
 }
 
 // A walker: you, or a ghost.
-function Walker({ cell, square, w, color, ghost, label, you }) {
-  const size = cell * (you ? 0.74 : 0.66);
+function Walker({ cell, square, w, color, label, you }) {
   return (
     <View
       pointerEvents="none"
       style={[
         styles.walker,
         {
-          left: (square % w) * cell + (cell - size) / 2,
-          top: Math.floor(square / w) * cell + (cell - size) / 2,
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: color,
-          opacity: ghost ? 0.7 : 1,
-          borderColor: ghost ? '#ffffff' : '#ffffff',
+          left: (square % w) * cell,
+          top: Math.floor(square / w) * cell,
+          width: cell,
+          height: cell,
         },
       ]}
     >
       {you ? (
-        <View style={styles.eyes}>
-          <View style={styles.eye} />
-          <View style={styles.eye} />
-        </View>
+        <Image
+          source={ART.hero}
+          style={{ width: cell * 0.76, height: cell }}
+          resizeMode="contain"
+        />
       ) : (
-        <Text style={[styles.ghostNum, { fontSize: cell * 0.3 }]}>{label}</Text>
+        <>
+          <Ghost size={cell * 0.9} color={color} />
+          <View style={[styles.ghostTag, { backgroundColor: color }]}>
+            <Text style={styles.ghostNum}>{label}</Text>
+          </View>
+        </>
       )}
     </View>
   );
@@ -105,7 +114,7 @@ function Walker({ cell, square, w, color, ghost, label, you }) {
 
 // One level.
 function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const puzzle = useMemo(() => makeLevel(level), [level]);
@@ -117,14 +126,15 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { stars, coins }
   const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
+  const [showCoins, setShowCoins] = useState(false);
   const won = isWon(puzzle, round);
   const tick = round.path.length - 1;
   const here = round.path[tick];
 
   const cell = Math.floor(
     Math.min(
-      (width - 24) / w,
-      (height - insets.top - insets.bottom - 430) / h,
+      (width - 40) / w,
+      (height - insets.top - insets.bottom - 490) / h,
       60,
     ),
   );
@@ -237,171 +247,175 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
 
-      <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={ask}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Level {level}
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            Goal: {par} ghost{par > 1 ? 's' : ''} or fewer
+      <View style={styles.top}>
+        <RoundButton back icon="back" label="Back" onPress={ask} />
+        <Image source={ART.logo} style={styles.logo} resizeMode="contain" />
+        <CoinsPlus coins={progress.coins} onPlus={() => setShowCoins(true)} />
+        <RoundButton
+          icon="settings"
+          label="Settings"
+          onPress={() => setShowSettings(true)}
+        />
+      </View>
+      <GameSign title={`Level ${level}`} />
+      <View style={[styles.pill, styles.namePill]}>
+        <Ghost size={28} color="#c9b0ff" />
+        <Text style={styles.name}>Time Twin</Text>
+      </View>
+      <View style={[styles.pill, styles.runPill]}>
+        <Text style={styles.runText}>
+          Run {round.ghosts.length + 1} · Ghosts{' '}
+          <Text style={styles.gold}>
+            {round.ghosts.length}/{maxGhosts}
           </Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <CoinPill coins={progress.coins} theme={theme} />
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={() => setShowSettings(true)}
-            small
-          />
-        </View>
+        </Text>
+      </View>
+      <View style={[styles.pill, styles.tip]}>
+        <Text style={styles.tipText}>
+          {message || (
+            <>
+              Walk to the <Text style={styles.gold}>★</Text> Exit!
+            </>
+          )}
+        </Text>
+        <Text style={styles.goal}>
+          Goal: {par} ghost{par > 1 ? 's' : ''} or fewer
+        </Text>
       </View>
 
-      <Text style={[styles.runText, { color: theme.text }]}>
-        Run {round.ghosts.length + 1} · Ghosts {round.ghosts.length}/{maxGhosts}
-      </Text>
-      <Text style={[shared.message, { color: theme.muted }]}>
-        {message || 'Walk to the ★ exit'}
-      </Text>
-
       <View style={styles.gridArea}>
-        <View style={[styles.grid, { width: gw, height: gh }]}>
-          {cells.map((ch, i) => {
-            const left = (i % w) * cell;
-            const top = Math.floor(i / w) * cell;
-            const base = { left, top, width: cell, height: cell };
-            if (ch === '#')
+        <View style={styles.frame}>
+          <View style={[styles.grid, { width: gw, height: gh }]}>
+            {cells.map((ch, i) => {
+              const left = (i % w) * cell;
+              const top = Math.floor(i / w) * cell;
+              const base = { left, top, width: cell, height: cell };
+              if (ch === '#')
+                return (
+                  <View key={i} style={[styles.square, base]}>
+                    <View style={[styles.stone, STONE]}>
+                      <View style={styles.stoneShine} />
+                    </View>
+                  </View>
+                );
+              const lower = ch >= 'a' && ch <= 'z';
+              const door = ch >= 'A' && ch <= 'Z' && ch !== 'S' && ch !== 'E';
+              const color = COLORS[ch.toLowerCase()];
+              const pressed = lower && occ.has(i);
+              const doorIsOpen = door && open.has(ch);
               return (
-                <View
-                  key={i}
-                  style={[styles.square, base, { backgroundColor: WALL }]}
-                />
+                <View key={i} style={[styles.square, base, styles.floor]}>
+                  <View style={styles.floorDot} />
+                  {ch === 'E' && (
+                    <Image
+                      source={ART.exit}
+                      style={{ width: cell * 0.94, height: cell }}
+                      resizeMode="contain"
+                    />
+                  )}
+                  {ch === 'S' && (
+                    <View
+                      style={[
+                        styles.startMark,
+                        {
+                          width: cell * 0.6,
+                          height: cell * 0.6,
+                          borderRadius: cell * 0.3,
+                        },
+                      ]}
+                    />
+                  )}
+                  {lower && (
+                    <View
+                      accessibilityLabel={`${ch.toUpperCase()} plate${
+                        pressed ? ', pressed' : ''
+                      }`}
+                      style={[
+                        styles.plate,
+                        {
+                          width: cell * 0.62,
+                          height: cell * 0.62,
+                          borderRadius: cell * 0.31,
+                          borderColor: color,
+                          backgroundColor: pressed ? color : color + '55',
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.plateText,
+                          {
+                            fontSize: cell * 0.3,
+                            color: pressed ? '#fff' : color,
+                          },
+                        ]}
+                      >
+                        {ch.toUpperCase()}
+                      </Text>
+                    </View>
+                  )}
+                  {door && (
+                    <View
+                      accessibilityLabel={`${ch} door, ${
+                        doorIsOpen ? 'open' : 'shut'
+                      }`}
+                      style={[
+                        styles.door,
+                        doorIsOpen
+                          ? {
+                              borderColor: color,
+                              backgroundColor: color + '33',
+                            }
+                          : { borderColor: color, backgroundColor: color },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.doorText,
+                          {
+                            fontSize: cell * 0.34,
+                            color: doorIsOpen ? color : '#fff',
+                          },
+                        ]}
+                      >
+                        {ch}
+                      </Text>
+                    </View>
+                  )}
+                </View>
               );
-            const lower = ch >= 'a' && ch <= 'z';
-            const door = ch >= 'A' && ch <= 'Z' && ch !== 'S' && ch !== 'E';
-            const color = COLORS[ch.toLowerCase()];
-            const pressed = lower && occ.has(i);
-            const doorIsOpen = door && open.has(ch);
-            return (
-              <View
-                key={i}
-                style={[styles.square, base, { backgroundColor: FLOOR }]}
-              >
-                {ch === 'E' && (
-                  <Text style={[styles.exit, { fontSize: cell * 0.7 }]}>★</Text>
-                )}
-                {ch === 'S' && (
+            })}
+            {/* The dotted path each ghost will walk. */}
+            {round.ghosts.map((g, gi) =>
+              g.map((sq, k) =>
+                k === 0 || k === g.length - 1 ? null : (
                   <View
+                    key={`t-${gi}-${k}`}
+                    pointerEvents="none"
                     style={[
-                      styles.startMark,
+                      styles.dot,
                       {
-                        width: cell * 0.6,
-                        height: cell * 0.6,
-                        borderRadius: cell * 0.3,
+                        left: (sq % w) * cell + cell / 2 - 3,
+                        top: Math.floor(sq / w) * cell + cell / 2 - 3,
+                        backgroundColor: GHOSTS[gi % GHOSTS.length],
                       },
                     ]}
                   />
-                )}
-                {lower && (
-                  <View
-                    accessibilityLabel={`${ch.toUpperCase()} plate${
-                      pressed ? ', pressed' : ''
-                    }`}
-                    style={[
-                      styles.plate,
-                      {
-                        width: cell * 0.62,
-                        height: cell * 0.62,
-                        borderRadius: cell * 0.31,
-                        borderColor: color,
-                        backgroundColor: pressed ? color : color + '33',
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.plateText,
-                        {
-                          fontSize: cell * 0.3,
-                          color: pressed ? '#fff' : color,
-                        },
-                      ]}
-                    >
-                      {ch.toUpperCase()}
-                    </Text>
-                  </View>
-                )}
-                {door && (
-                  <View
-                    accessibilityLabel={`${ch} door, ${
-                      doorIsOpen ? 'open' : 'shut'
-                    }`}
-                    style={[
-                      styles.door,
-                      doorIsOpen
-                        ? { borderColor: color, backgroundColor: color + '22' }
-                        : { borderColor: color, backgroundColor: color },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.doorText,
-                        {
-                          fontSize: cell * 0.34,
-                          color: doorIsOpen ? color : '#fff',
-                        },
-                      ]}
-                    >
-                      {ch}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            );
-          })}
-          {/* The dotted path each ghost will walk. */}
-          {round.ghosts.map((g, gi) =>
-            g.map((sq, k) =>
-              k === 0 || k === g.length - 1 ? null : (
-                <View
-                  key={`t-${gi}-${k}`}
-                  pointerEvents="none"
-                  style={[
-                    styles.dot,
-                    {
-                      left: (sq % w) * cell + cell / 2 - 3,
-                      top: Math.floor(sq / w) * cell + cell / 2 - 3,
-                      backgroundColor: GHOSTS[gi % GHOSTS.length],
-                    },
-                  ]}
-                />
+                ),
               ),
-            ),
-          )}
-          {round.ghosts.map((g, gi) => (
-            <Walker
-              key={`g-${gi}`}
-              cell={cell}
-              w={w}
-              square={ghostAt(g, tick)}
-              color={GHOSTS[gi % GHOSTS.length]}
-              label={gi + 1}
-              ghost
-            />
-          ))}
-          <Walker cell={cell} w={w} square={here} color={PLAYER} you />
+            )}
+            {round.ghosts.map((g, gi) => (
+              <Walker
+                key={`g-${gi}`}
+                cell={cell}
+                w={w}
+                square={ghostAt(g, tick)}
+                color={GHOSTS[gi % GHOSTS.length]}
+                label={gi + 1}
+              />
+            ))}
+            <Walker cell={cell} w={w} square={here} you />
+          </View>
         </View>
       </View>
 
@@ -409,43 +423,22 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
         <View style={styles.pad}>
           <View style={styles.padRow}>
             <View style={styles.padGap} />
-            <PadButton
-              label="Up"
-              glyph="▲"
-              theme={theme}
-              onPress={() => step('U')}
-            />
+            <PadButton label="Up" glyph="▲" onPress={() => step('U')} />
             <View style={styles.padGap} />
           </View>
           <View style={styles.padRow}>
-            <PadButton
-              label="Left"
-              glyph="◀"
-              theme={theme}
-              onPress={() => step('L')}
-            />
+            <PadButton label="Left" glyph="◀" onPress={() => step('L')} />
             <PadButton
               label="Wait"
               glyph="Wait"
               small
-              theme={theme}
               onPress={() => step('W')}
             />
-            <PadButton
-              label="Right"
-              glyph="▶"
-              theme={theme}
-              onPress={() => step('R')}
-            />
+            <PadButton label="Right" glyph="▶" onPress={() => step('R')} />
           </View>
           <View style={styles.padRow}>
             <View style={styles.padGap} />
-            <PadButton
-              label="Down"
-              glyph="▼"
-              theme={theme}
-              onPress={() => step('D')}
-            />
+            <PadButton label="Down" glyph="▼" onPress={() => step('D')} />
             <View style={styles.padGap} />
           </View>
         </View>
@@ -456,25 +449,36 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
             accessibilityLabel="Make ghost"
             style={({ pressed }) => [
               styles.ghostButton,
-              { opacity: pressed ? 0.8 : 1 },
+              pressed && styles.pressed,
             ]}
           >
-            <Text style={styles.ghostButtonText}>Make ghost</Text>
+            <Ghost size={26} color="#ffd1e3" />
+            <Text style={styles.ghostButtonText}>Make Ghost</Text>
           </Pressable>
-          <Button
-            label="Undo"
-            theme={theme}
-            onPress={back}
-            disabled={!canUndo}
-            small
-          />
-          <Button
-            label="Restart"
-            theme={theme}
-            onPress={restart}
-            disabled={!canUndo}
-            small
-          />
+          <View style={styles.actionRow}>
+            <Action
+              row
+              icon="undo"
+              label="Undo"
+              name="Undo"
+              color="#0a4597"
+              edge="#8fd0ff"
+              onPress={back}
+              disabled={!canUndo}
+            />
+          </View>
+          <View style={styles.actionRow}>
+            <Action
+              row
+              icon="restart"
+              label="Restart"
+              name="Restart"
+              color="#0a4597"
+              edge="#8fd0ff"
+              onPress={restart}
+              disabled={!canUndo}
+            />
+          </View>
         </View>
       </View>
 
@@ -525,6 +529,14 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
         </Popup>
       )}
 
+      {showCoins && (
+        <MoreCoins
+          theme={theme}
+          setProgress={setProgress}
+          onClose={() => setShowCoins(false)}
+        />
+      )}
+
       {asking && (
         <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
@@ -540,24 +552,15 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   );
 }
 
-function PadButton({ label, glyph, small, theme, onPress }) {
+function PadButton({ label, glyph, small, onPress }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [
-        styles.padButton,
-        { backgroundColor: pressed ? NAVY.gold : theme.button },
-      ]}
+      style={({ pressed }) => [styles.padButton, pressed && styles.padDown]}
     >
-      <Text
-        style={[
-          styles.padText,
-          small && styles.padTextSmall,
-          { color: theme.text },
-        ]}
-      >
+      <Text style={[styles.padText, small && styles.padTextSmall]}>
         {glyph}
       </Text>
     </Pressable>
@@ -599,18 +602,86 @@ export default function TimeTwin({ progress, setProgress, onHome }) {
 
 const styles = skinned(
   StyleSheet.create({
-    runText: { fontSize: 17, fontWeight: '700', marginTop: 8 },
+    top: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      alignSelf: 'stretch',
+      paddingHorizontal: 12,
+      marginTop: 6,
+    },
+    logo: { width: 112, height: 46 },
+    pill: {
+      borderRadius: 22,
+      backgroundColor: 'rgba(8,45,110,0.92)',
+      borderWidth: 2,
+      borderColor: '#6fb8f0',
+    },
+    namePill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginTop: 4,
+      paddingHorizontal: 20,
+    },
+    name: { color: '#ffffff', fontSize: 21, fontWeight: '900' },
+    runPill: { marginTop: 5, paddingHorizontal: 20, paddingVertical: 2 },
+    runText: { color: '#ffffff', fontSize: 15, fontWeight: '900' },
+    tip: {
+      alignItems: 'center',
+      marginTop: 5,
+      maxWidth: '94%',
+      paddingHorizontal: 16,
+      paddingVertical: 3,
+    },
+    tipText: {
+      color: '#ffffff',
+      fontSize: 13,
+      fontWeight: '800',
+      textAlign: 'center',
+    },
+    goal: { color: '#cfe8ff', fontSize: 11, fontWeight: '700' },
     gridArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    frame: {
+      padding: 7,
+      borderRadius: 20,
+      borderWidth: 3,
+      borderColor: '#7fd8ff',
+      backgroundColor: '#0d2f6b',
+      elevation: 6,
+    },
     grid: {},
     square: {
       position: 'absolute',
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: 0.5,
-      borderColor: '#d8d0f0',
     },
-    exit: { color: '#f2b400', fontWeight: '900' },
-    startMark: { borderWidth: 2, borderColor: '#cfc6ee' },
+    floor: { backgroundColor: '#123a78' },
+    floorDot: {
+      position: 'absolute',
+      width: 4,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: 'rgba(110,200,255,0.5)',
+    },
+    stone: {
+      position: 'absolute',
+      top: 0.5,
+      left: 0.5,
+      right: 0.5,
+      bottom: 0.5,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderBottomWidth: 4,
+    },
+    stoneShine: {
+      marginTop: 4,
+      marginLeft: 6,
+      width: '40%',
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: 'rgba(255,255,255,0.4)',
+    },
     plate: {
       alignItems: 'center',
       justifyContent: 'center',
@@ -631,13 +702,18 @@ const styles = skinned(
     doorText: { fontWeight: '900' },
     walker: {
       position: 'absolute',
-      borderWidth: 2,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    eyes: { flexDirection: 'row', gap: 5 },
-    eye: { width: 5, height: 7, borderRadius: 3, backgroundColor: '#fff' },
-    ghostNum: { color: '#fff', fontWeight: '900' },
+    ghostTag: {
+      position: 'absolute',
+      right: 0,
+      bottom: 0,
+      minWidth: 15,
+      borderRadius: 8,
+      alignItems: 'center',
+    },
+    ghostNum: { color: '#fff', fontSize: 10, fontWeight: '900' },
     dot: {
       position: 'absolute',
       width: 6,
@@ -653,26 +729,38 @@ const styles = skinned(
       marginTop: 8,
       marginBottom: 12,
     },
-    pad: { gap: 4 },
-    padRow: { flexDirection: 'row', gap: 4 },
-    padGap: { width: 52, height: 52 },
+    pad: { gap: 3 },
+    padRow: { flexDirection: 'row', gap: 3 },
+    padGap: { width: 56, height: 50 },
     padButton: {
-      width: 52,
-      height: 52,
-      borderRadius: 14,
+      width: 56,
+      height: 50,
+      borderRadius: 16,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: '#0a4597',
+      borderWidth: 2,
+      borderColor: '#8fd0ff',
+      borderBottomWidth: 4,
     },
-    padText: { fontSize: 22, fontWeight: '800' },
+    padDown: { backgroundColor: '#1c6fd6' },
+    padText: { color: '#ffffff', fontSize: 22, fontWeight: '900' },
     padTextSmall: { fontSize: 13 },
-    actions: { gap: 8, alignItems: 'stretch', width: 132 },
+    actions: { gap: 7, width: 160 },
+    actionRow: { flexDirection: 'row' },
     ghostButton: {
-      backgroundColor: '#ff5d8f',
-      borderRadius: 14,
-      paddingVertical: 14,
+      flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      backgroundColor: '#f23d85',
+      borderRadius: 18,
+      borderWidth: 2,
+      borderColor: '#ffa8cb',
+      paddingVertical: 9,
     },
-    ghostButtonText: { fontSize: 16, fontWeight: '800', color: INK },
+    pressed: { opacity: 0.8 },
+    ghostButtonText: { fontSize: 16, fontWeight: '900', color: '#ffffff' },
     gold: { color: '#ffd84d' },
     darkText: { color: INK },
   }),

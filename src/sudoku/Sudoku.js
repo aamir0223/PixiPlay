@@ -2,13 +2,8 @@
 // Tap a square, then a number. Notes mode writes small pencil marks.
 // Mistakes cost stars but never end the level.
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Pressable,
-  StatusBar,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import { useScreenSize } from '../screen';
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
@@ -159,7 +154,7 @@ function sudokuRules(theme) {
 
 // One level.
 function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const puzzle = useMemo(() => makeLevel(level), [level]);

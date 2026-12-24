@@ -5,6 +5,7 @@
 import React from 'react';
 import Svg, {
   Circle,
+  ClipPath,
   Defs,
   Ellipse,
   G,
@@ -15,10 +16,25 @@ import Svg, {
   Stop,
   Rect,
   Text as SvgText,
+  Image as SvgImage,
 } from 'react-native-svg';
+import { Image as Picture } from 'react-native';
+import { GIRL_TOPS } from './girltops';
+import { BOY_BOTTOMS } from './boybottoms';
+import { GIRL_BOTTOMS } from './girlbottoms';
+import { BOY_TOPS, shade as shadeOf } from './boytops';
+import {
+  ACCESSORIES,
+  BOY_HAIR,
+  BOY_SHOES,
+  GIRL_HAIR,
+  GIRL_SHOES,
+  HairFace,
+  NOT_FOR_BOY,
+} from './items';
 
-export const SKIN = '#f6cba8';
-const SKIN_DARK = '#e7ae88';
+export const SKIN = '#fbd5ae';
+const SKIN_DARK = '#ecb58c';
 const INK = '#2d2340';
 
 // A darker (amount < 0) or lighter (amount > 0) version of a #rrggbb color.
@@ -154,18 +170,12 @@ const skinStyle = {
 const SkinDefs = () => (
   <Defs>
     <LinearGradient id="skin" x1="0" y1="0" x2="1" y2="0.3">
-      <Stop offset="0" stopColor="#efbb94" />
-      <Stop offset="0.3" stopColor="#ffe6d0" />
+      <Stop offset="0" stopColor="#f6c59c" />
+      <Stop offset="0.3" stopColor="#ffe4c6" />
       <Stop offset="0.6" stopColor={SKIN} />
-      <Stop offset="0.9" stopColor="#d9976f" />
-      <Stop offset="1" stopColor="#eeb48d" />
+      <Stop offset="0.9" stopColor="#e6a679" />
+      <Stop offset="1" stopColor="#f4bd93" />
     </LinearGradient>
-    <RadialGradient id="face" cx="0.38" cy="0.36" r="0.7">
-      <Stop offset="0" stopColor="#fff0e0" />
-      <Stop offset="0.5" stopColor="#fbd5b6" />
-      <Stop offset="0.82" stopColor="#eeb28a" />
-      <Stop offset="1" stopColor="#d6946c" />
-    </RadialGradient>
     <RadialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
       <Stop offset="0" stopColor="#3a1a10" stopOpacity="0.45" />
       <Stop offset="0.6" stopColor="#3a1a10" stopOpacity="0.25" />
@@ -175,136 +185,114 @@ const SkinDefs = () => (
       <Stop offset="0" stopColor="#ffffff" stopOpacity="0.4" />
       <Stop offset="1" stopColor="#ffffff" stopOpacity="0" />
     </RadialGradient>
-    <RadialGradient id="blush" cx="0.5" cy="0.5" r="0.5">
-      <Stop offset="0" stopColor="#ff6f8d" stopOpacity="0.6" />
-      <Stop offset="1" stopColor="#ff6f8d" stopOpacity="0" />
-    </RadialGradient>
-    <LinearGradient id="iris" x1="0" y1="0" x2="0" y2="1">
-      <Stop offset="0" stopColor="#2a1610" />
-      <Stop offset="0.55" stopColor="#6b3b22" />
-      <Stop offset="1" stopColor="#c9874a" />
-    </LinearGradient>
   </Defs>
 );
 
-const Arm = () => (
-  <G>
-    <Path
-      d="M60 136 Q70 132 71 142 L69 178 L66 210 Q62 214 59 209 L57 178 L57 144 Q57 138 60 136 Z"
-      {...skinStyle}
-    />
-    <Path
-      d="M57 208 Q56 222 62 224 Q68 225 69 217 L73 215 Q74 209 68 209 L66 205 Z"
-      {...skinStyle}
-    />
-  </G>
+// The body is cut from the artist's sheet: vest, shorts and bare feet. The arms
+// are separate so they can hang closer to the sides than on the sheet.
+const BODY = require('../art/dress/body_torso.png');
+// The same without the tips of the shoulders, which a shirt would not show.
+const BODY_WORN = require('../art/dress/body_worn.png');
+const ARM = require('../art/dress/body_arm.png');
+// And without the white inner shorts, for under the pictured shorts and
+// trousers that replace them.
+const BODY_LEGS = require('../art/dress/body_legs.png');
+const BODY_BOX = { x: 26.5, y: 120.6, width: 145.9, height: 182.4 };
+const arm = (
+  <SvgImage href={ARM} {...BODY_BOX} transform="rotate(-12 73.2 140)" />
 );
 
-export function Body() {
+// Under a top with sleeves the arm starts inside the sleeve: a forearm below a
+// short one, just the hand below a long one.
+const PARTS = {
+  fore: require('../art/dress/arm_fore.png'),
+  hand: require('../art/dress/arm_hand.png'),
+};
+
+// Where the body shows. Nothing of it is drawn from a bottom's waist to its
+// hem, or around a closed shoe except the two ankles going into it.
+const bodyCut = ([waist, hem], ankle) => {
+  const top = waist ? `M-40 -60H240V${waist}H-40Z` : '';
+  const from = waist ? hem : -60;
+  if (!ankle) {
+    return `${top}M-40 ${from}H240V400H-40Z`;
+  }
+  const [y, end] = [Math.min(ankle + 3, 280), Math.min(ankle + 12, 300)];
+  if (from < y) {
+    return `${top}M-40 ${from}H240V${y}H139V${end}H112V${y}H88V${end}H61V${y}H-40Z`;
+  }
+  return from < end
+    ? `${top}M61 ${from}H88V${end}H61ZM112 ${from}H139V${end}H112Z`
+    : top;
+};
+
+export function Body({ sleeve, legs, clip }) {
+  const limb = sleeve ? (
+    <SvgImage
+      href={PARTS[sleeve.part]}
+      x={sleeve.x}
+      y={sleeve.y}
+      width={sleeve.width}
+      height={sleeve.height}
+      preserveAspectRatio="none"
+      transform={`rotate(${sleeve.turn} ${sleeve.cx} ${sleeve.cy})`}
+    />
+  ) : (
+    arm
+  );
   return (
     <G>
-      <Pair>
-        <Path
-          d="M81 196 H99 L97 254 Q99 268 96 290 L95 322 H83 L82 290 Q79 270 82 252 Z"
-          {...skinStyle}
+      {limb}
+      <G transform="translate(200 0) scale(-1 1)">{limb}</G>
+      <G clipPath={clip}>
+        <SvgImage
+          href={legs ? BODY_LEGS : sleeve ? BODY_WORN : BODY}
+          {...BODY_BOX}
         />
-        <Path d={FOOT} {...skinStyle} />
-      </Pair>
-      <G transform={ARM_L}>
-        <Arm />
       </G>
-      <G transform="translate(200 0) scale(-1 1)">
-        <G transform={ARM_L}>
-          <Arm />
-        </G>
-      </G>
-      <Path d="M91 110 H109 L109 132 Q100 138 91 132 Z" {...skinStyle} />
-      <Path d="M91 116 Q100 130 109 116 Z" fill="#e3a47c" opacity={0.6} />
-      <Path d={TORSO} {...skinStyle} />
     </G>
   );
 }
 
-const Eye = ({ x, girl, side, closed }) =>
-  closed ? (
-    <Path
-      d={`M${x - 9} 88 Q${x} 95 ${x + 9} 88`}
-      stroke={INK}
-      strokeWidth={2.8}
-      strokeLinecap="round"
-      fill="none"
-    />
-  ) : (
+// The neck shows inside a top's neckline: the body again, cut to that shape.
+const Neck = ({ d }) => {
+  // Each shape needs its own name, or the first one drawn is used for all.
+  const id = `neck${d.replace(/\D/g, '')}`;
+  return (
     <G>
-      <Ellipse cx={x} cy={87} rx={9} ry={10.5} fill="#fff" />
-      <Ellipse cx={x} cy={88} rx={7.4} ry={9} fill="url(#iris)" />
-      <Ellipse cx={x} cy={88} rx={3.6} ry={4.6} fill="#160b08" />
-      <Circle cx={x + 2.8} cy={83.5} r={3} fill="#fff" />
-      <Circle cx={x - 2.8} cy={92.5} r={1.5} fill="#fff" opacity={0.85} />
-      <Path
-        d={`M${x - 10} 83 Q${x} 72 ${x + 10} 83`}
-        stroke={INK}
-        strokeWidth={2.8}
-        strokeLinecap="round"
-        fill="none"
-      />
-      {girl && (
-        <Path
-          d={`M${x + side * 9} 81 l${side * 5} -4 M${x + side * 10} 85 l${
-            side * 5
-          } -1`}
-          stroke={INK}
-          strokeWidth={2}
-          strokeLinecap="round"
-        />
-      )}
+      <Defs>
+        <ClipPath id={id}>
+          <Path d={d} />
+        </ClipPath>
+      </Defs>
+      <G clipPath={`url(#${id})`}>
+        <SvgImage href={BODY_WORN} {...BODY_BOX} />
+      </G>
     </G>
   );
+};
+
+// The faces are pictures from the artist's mockup; the eyes shut to blink.
+const FACES = {
+  girl: [
+    require('../art/dress/face_girl.png'),
+    require('../art/dress/face_girlBlink.png'),
+  ],
+  boy: [
+    require('../art/dress/face_boy.png'),
+    require('../art/dress/face_boyBlink.png'),
+  ],
+};
 
 export function Head({ girl, blink }) {
   return (
-    <G>
-      <Circle cx={55} cy={86} r={9} {...skinStyle} />
-      <Circle cx={145} cy={86} r={9} {...skinStyle} />
-      <Path
-        d="M54 72 C54 42 74 29 100 29 C126 29 146 42 146 72 C146 103 126 124 100 124 C74 124 54 103 54 72 Z"
-        fill="url(#face)"
-        stroke={SKIN_LINE}
-        strokeWidth={1.2}
-      />
-      <Path
-        d="M71 71 Q81 66 90 70 M110 70 Q119 66 129 71"
-        stroke="#7a4a32"
-        strokeWidth={2.4}
-        strokeLinecap="round"
-        fill="none"
-      />
-      <Ellipse cx={86} cy={62} rx={22} ry={13} fill="url(#light)" />
-      <Ellipse cx={99} cy={95} rx={4} ry={3} fill="url(#light)" />
-      <Eye x={81} side={-1} girl={girl} closed={blink} />
-      <Eye x={119} side={1} girl={girl} closed={blink} />
-      <Ellipse cx={69} cy={101} rx={11} ry={7} fill="url(#blush)" />
-      <Ellipse cx={131} cy={101} rx={11} ry={7} fill="url(#blush)" />
-      <Path
-        d="M98 97 Q100 100 103 98"
-        stroke="#d08f68"
-        strokeWidth={2}
-        strokeLinecap="round"
-        fill="none"
-      />
-      <Path
-        d="M90 104 Q100 108 110 104 Q108 115 100 115 Q92 115 90 104 Z"
-        fill="#8e3342"
-        stroke="#8e3342"
-        strokeWidth={1.5}
-        strokeLinejoin="round"
-      />
-      <Path
-        d="M93 106 Q100 108.5 107 106 L106 108 Q100 110 94 108 Z"
-        fill="#fff"
-      />
-      <Ellipse cx={100} cy={112.5} rx={5} ry={2.4} fill="#ff8a94" />
-    </G>
+    <SvgImage
+      href={FACES[girl ? 'girl' : 'boy'][blink ? 1 : 0]}
+      x={39.5}
+      y={20.8}
+      width={121}
+      height={107.8}
+    />
   );
 }
 
@@ -313,6 +301,8 @@ export function Head({ girl, blink }) {
 const BANGS =
   'M54 74 Q58 28 100 27 Q142 28 146 74 Q132 52 112 56 Q100 42 88 56 Q68 52 54 74 Z';
 export const HAIR = {
+  ...GIRL_HAIR,
+  ...BOY_HAIR,
   long: {
     name: 'Long',
     back: c => (
@@ -461,35 +451,20 @@ export const HAIR = {
 // Tags say which themes the piece suits.
 
 export const PIECES = {
+  ...GIRL_TOPS,
+  ...BOY_TOPS,
+  ...GIRL_BOTTOMS,
+  ...BOY_BOTTOMS,
+  ...GIRL_SHOES,
+  ...BOY_SHOES,
+  ...ACCESSORIES,
   // Tops and dresses.
   pjtop: {
-    name: 'Pajama top',
+    name: 'Vest',
     slot: 'top',
     tags: [],
-    draw: c => (
-      <G>
-        <Sleeves color={c} length={78} />
-        <Path d={TORSO} fill={c} />
-        {[
-          [84, 152],
-          [112, 166],
-          [90, 186],
-          [118, 194],
-        ].map(([x, y], k) => (
-          <SvgText
-            key={k}
-            x={x}
-            y={y}
-            fontSize={12}
-            fill="#fff"
-            textAnchor="middle"
-          >
-            ★
-          </SvgText>
-        ))}
-        <Path d={NECKLINE} fill={SKIN} />
-      </G>
-    ),
+    bare: true, // already on the body picture
+    draw: () => null,
   },
   tank: {
     name: 'Tank top',
@@ -796,20 +771,11 @@ export const PIECES = {
 
   // Bottoms.
   pjpants: {
-    name: 'Pajama pants',
+    name: 'Inner shorts',
     slot: 'bottom',
     tags: [],
-    draw: c => (
-      <G>
-        <Path d="M74 198 H126 L123 314 H103 L100 232 L97 314 H77 Z" fill={c} />
-        <SvgText x={88} y={262} fontSize={11} fill="#fff" textAnchor="middle">
-          ★
-        </SvgText>
-        <SvgText x={112} y={292} fontSize={11} fill="#fff" textAnchor="middle">
-          ★
-        </SvgText>
-      </G>
-    ),
+    bare: true, // already on the body picture
+    draw: () => null,
   },
   shorts: {
     name: 'Shorts',
@@ -899,31 +865,11 @@ export const PIECES = {
 
   // Shoes.
   slippers: {
-    name: 'Bunny slippers',
+    name: 'Bare feet',
     slot: 'shoes',
     tags: [],
-    draw: c => (
-      <Pair>
-        <Path d={LOW_FOOT} fill={c} />
-        <Ellipse
-          cx={80}
-          cy={312}
-          rx={3.5}
-          ry={9}
-          fill={c}
-          transform="rotate(-15 80 312)"
-        />
-        <Ellipse
-          cx={88}
-          cy={311}
-          rx={3.5}
-          ry={9}
-          fill={c}
-          transform="rotate(10 88 311)"
-        />
-        <Circle cx={78} cy={324} r={1.6} fill={INK} />
-      </Pair>
-    ),
+    bare: true, // already on the body picture
+    draw: () => null,
   },
   sandals: {
     name: 'Sandals',
@@ -1324,84 +1270,38 @@ export const PIECES = {
 };
 
 // Which pieces and hair styles each character has, per tab.
+// Costumes are drawn for both: the girl borrows them from the boy's list.
+const COSTUMES = [
+  'Pirate shirt',
+  'Space jacket',
+  'Firefighter jacket',
+  'Knight tunic',
+  'Cowboy shirt',
+  'Karate jacket',
+  'Pirate shorts',
+  'Patched breeches',
+  'Firefighter pants',
+  'Karate pants',
+];
+const costumes = list =>
+  Object.keys(list).filter(id => COSTUMES.includes(list[id].name));
+
 export const WARDROBE = {
   girl: {
-    hair: ['long', 'ponytail', 'buns', 'braids', 'bob'],
-    top: [
-      'pjtop',
-      'tank',
-      'tee',
-      'jersey',
-      'schoolshirt',
-      'sweater',
-      'coat',
-      'sparkle',
-      'sundress',
-      'gown',
-      'pinafore',
-    ],
-    bottom: ['pjpants', 'shorts', 'skirt', 'jeans', 'track', 'snowpants'],
-    shoes: [
-      'slippers',
-      'sandals',
-      'sneakers',
-      'boots',
-      'partyshoes',
-      'schoolshoes',
-    ],
-    extra: [
-      'none',
-      'sunhat',
-      'sunglasses',
-      'cap',
-      'tiara',
-      'necklace',
-      'hairbow',
-      'beanie',
-      'scarf',
-      'earmuffs',
-      'backpack',
-      'glasses',
-      'headband',
-      'medal',
-    ],
+    hair: Object.keys(GIRL_HAIR),
+    top: ['pjtop', ...Object.keys(GIRL_TOPS), ...costumes(BOY_TOPS)],
+    bottom: ['pjpants', ...Object.keys(GIRL_BOTTOMS), ...costumes(BOY_BOTTOMS)],
+    shoes: ['slippers', ...Object.keys(GIRL_SHOES)],
+    extra: ['none', ...Object.keys(ACCESSORIES)],
   },
   boy: {
-    hair: ['short', 'spiky', 'sidepart', 'curly', 'buzz'],
-    top: [
-      'pjtop',
-      'tank',
-      'tee',
-      'beachshirt',
-      'jersey',
-      'schoolshirt',
-      'sweater',
-      'coat',
-      'blazer',
-    ],
-    bottom: ['pjpants', 'shorts', 'jeans', 'track', 'snowpants', 'trousers'],
-    shoes: [
-      'slippers',
-      'sandals',
-      'sneakers',
-      'boots',
-      'partyshoes',
-      'schoolshoes',
-    ],
+    hair: Object.keys(BOY_HAIR),
+    top: ['pjtop', ...Object.keys(BOY_TOPS)],
+    bottom: ['pjpants', ...Object.keys(BOY_BOTTOMS)],
+    shoes: ['slippers', ...Object.keys(BOY_SHOES)],
     extra: [
       'none',
-      'cap',
-      'sunglasses',
-      'partyhat',
-      'bowtie',
-      'beanie',
-      'scarf',
-      'earmuffs',
-      'backpack',
-      'glasses',
-      'watch',
-      'headband',
-      'medal',
+      ...Object.keys(ACCESSORIES).filter(id => !NOT_FOR_BOY.includes(id)),
     ],
   },
 };
@@ -1419,25 +1319,47 @@ const HairShine = () => (
   </G>
 );
 
+// Pieces that are pictures need no drawn shadow or resizing.
+const pictured = id => Boolean(PIECES[id].image || PIECES[id].shades);
+
+// The part of a pair of overalls above the waist, which goes over the shirt.
+function Bib({ id, waist, children }) {
+  const clip = `bib${id}`;
+  return (
+    <>
+      <Defs>
+        <ClipPath id={clip}>
+          <Rect x={0} y={0} width={200} height={waist} />
+        </ClipPath>
+      </Defs>
+      <G clipPath={`url(#${clip})`}>{children}</G>
+    </>
+  );
+}
+
 // The whole character in an outfit. outfit = { hair, top, bottom, shoes, extra },
 // each { id, color }. `size` is the picture's height in points.
 export function Character({ girl, outfit, size, blink }) {
   const top = PIECES[outfit.top.id];
   const hair = HAIR[outfit.hair.id];
   const extra = PIECES[outfit.extra.id];
-  const onHead = [
-    'sunhat',
-    'cap',
-    'tiara',
-    'partyhat',
-    'beanie',
-    'earmuffs',
-    'headband',
-    'hairbow',
-    'sunglasses',
-    'glasses',
-  ].includes(outfit.extra.id);
-  const behind = outfit.extra.id === 'backpack';
+  const onHead = extra.layer
+    ? extra.layer === 'head'
+    : [
+        'sunhat',
+        'cap',
+        'tiara',
+        'partyhat',
+        'beanie',
+        'earmuffs',
+        'headband',
+        'hairbow',
+        'sunglasses',
+        'glasses',
+      ].includes(outfit.extra.id);
+  const behind = extra.layer
+    ? extra.layer === 'back'
+    : outfit.extra.id === 'backpack';
   const used = new Set();
   const extraArt = finish(extra.draw(outfit.extra.color), used);
   const hairBack = finish(hair.back(outfit.hair.color), used);
@@ -1450,26 +1372,53 @@ export function Character({ girl, outfit, size, blink }) {
     used,
   );
   const topArt = finish(top.draw(outfit.top.color), used);
+  const { cover = [] } = PIECES[outfit.bottom.id];
+  const { ankle } = PIECES[outfit.shoes.id];
+  // Each shape needs its own name, or the first one drawn is used for all.
+  const cut = `body-${outfit.bottom.id}-${outfit.shoes.id}`;
   return (
-    <Svg width={(size * 200) / 340} height={size} viewBox="0 -10 200 350">
+    <Svg width={(size * 200) / 345} height={size} viewBox="0 -34 200 345">
       <SkinDefs />
       <Gradients colors={used} />
-      <Ellipse cx={104} cy={332} rx={70} ry={12} fill="url(#shadow)" />
+      <Ellipse cx={104} cy={303} rx={62} ry={12} fill="url(#shadow)" />
       {behind && extraArt}
       {hairBack}
-      <Body />
-      <Shadow of={bottomArt} />
-      {bottomArt}
-      {shoeArt}
-      <Shadow of={topArt} />
+      <Defs>
+        <ClipPath id={cut}>
+          <Path d={bodyCut(cover, ankle)} />
+        </ClipPath>
+      </Defs>
+      <Body
+        sleeve={top.arm}
+        legs={Boolean(PIECES[outfit.bottom.id].shades)}
+        clip={cover.length || ankle ? `url(#${cut})` : undefined}
+      />
+      {!pictured(outfit.bottom.id) && <Shadow of={bottomArt} />}
+      {pictured(outfit.bottom.id) ? (
+        bottomArt
+      ) : (
+        <G transform="translate(-20 47) scale(1.2 0.76)">{bottomArt}</G>
+      )}
+      {PIECES[outfit.shoes.id].image ? (
+        shoeArt
+      ) : (
+        <G transform="translate(-18 -29) scale(1.18 1)">{shoeArt}</G>
+      )}
+      {!top.image && !top.shades && <Shadow of={topArt} />}
       {topArt}
+      {top.neck && <Neck d={top.neck} />}
+      {bottomArt && PIECES[outfit.bottom.id].bib && (
+        <Bib id={outfit.bottom.id} waist={PIECES[outfit.bottom.id].bib}>
+          {bottomArt}
+        </Bib>
+      )}
       {!onHead && !behind && extraArt}
       {/* The head's shadow on the chest. */}
-      <Ellipse cx={102} cy={132} rx={32} ry={14} fill="url(#shadow)" />
+      <Ellipse cx={100} cy={129} rx={19} ry={5} fill="url(#shadow)" />
       <Head girl={girl} blink={blink} />
-      <Shadow of={hairFront} />
+      {!hair.image && <Shadow of={hairFront} />}
       {hairFront}
-      <HairShine />
+      {!hair.image && <HairShine />}
       {onHead && extraArt}
     </Svg>
   );
@@ -1486,6 +1435,24 @@ const THUMB_BOX = {
 
 // A small picture of one piece (or hair style) on its own.
 export function Thumb({ tab, id, color, size }) {
+  const shades = tab !== 'hair' && PIECES[id].shades;
+  if (shades || (tab !== 'hair' && PIECES[id].image)) {
+    return (
+      <Picture
+        source={shades ? shadeOf(PIECES[id], color).image : PIECES[id].image}
+        style={{ width: size, height: size }}
+        resizeMode="contain"
+      />
+    );
+  }
+  if (tab === 'hair' && HAIR[id].image) {
+    const [w, h] = HAIR[id].size;
+    return (
+      <Svg width={size} height={size} viewBox={`0 0 ${w} ${h}`}>
+        <HairFace hair={HAIR[id]} skin={SKIN} />
+      </Svg>
+    );
+  }
   const box = THUMB_BOX[tab];
   const used = new Set();
   const art =

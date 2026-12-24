@@ -19,6 +19,7 @@ import { currentStreak } from './daily';
 import { dateKey } from './logic';
 import { totalStars } from './themes';
 import { NAVY } from './premium';
+import { shareApp } from './share';
 import { skinned } from './skin';
 
 const AVATAR = require('./art/avatar.png');
@@ -42,6 +43,7 @@ const MENU = [
   ['progress', 'Game Progress'],
   ['coins', 'Rewards & Coins'],
   ['board', 'Leaderboard'],
+  ['share', 'Share with friends'],
   ['settings', 'Settings'],
   ['help', 'Help & Support'],
 ];
@@ -135,6 +137,8 @@ export default function ProfilePage({
   const choose = id => {
     if (id === 'achievements') {
       onAchievements();
+    } else if (id === 'share') {
+      shareApp();
     } else if (id === 'settings') {
       onSettings();
     } else {
@@ -222,7 +226,11 @@ export default function ProfilePage({
             pressed && styles.pressed,
           ]}
         >
-          <Image source={ICONS[id]} style={styles.itemIcon} />
+          {ICONS[id] ? (
+            <Image source={ICONS[id]} style={styles.itemIcon} />
+          ) : (
+            <Text style={styles.itemEmoji}>💌</Text>
+          )}
           <Text style={[styles.title, styles.flex]}>{label}</Text>
           <Text style={styles.arrow}>›</Text>
         </Pressable>
@@ -388,6 +396,7 @@ const styles = skinned(
     totalLabel: { color: NAVY.soft, fontSize: 10.5 },
     item: { ...card, marginTop: 7, paddingVertical: 7, paddingHorizontal: 16 },
     itemIcon: { width: 28, height: 28, resizeMode: 'contain' },
+    itemEmoji: { width: 28, fontSize: 22, textAlign: 'center' },
     arrow: { color: '#ffffff', fontSize: 26, lineHeight: 30 },
     pressed: { opacity: 0.75 },
     sheet: {

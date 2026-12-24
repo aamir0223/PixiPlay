@@ -63,7 +63,7 @@ async function renderApp() {
     root = ReactTestRenderer.create(<App />);
   });
   mounted.push(root);
-  await openGame(root, 'Number Pop');
+  await openGame(root, 'Math Balloons');
   await settle();
   return root;
 }
@@ -136,7 +136,7 @@ test('a wrong balloon is a mistake and disappears', () => {
   expect(res.world.balloons).toHaveLength(w.balloons.length - 1);
 });
 
-test('the home screen has a Number Pop card with rules; a level starts with a sum', async () => {
+test('the home screen has a Math Balloons card with rules; a level starts with a sum', async () => {
   const raf = globalThis.requestAnimationFrame;
   globalThis.requestAnimationFrame = () => 0;
   const root = await renderApp();
@@ -152,9 +152,7 @@ test('the home screen has a Number Pop card with rules; a level starts with a su
       nativeEvent: { layout: { width: 400, height: 600 } },
     }),
   );
-  expect(screenText(root)).toContain('Tap to start');
-  expect(screenText(root)).toMatch(/\d+ \+ \d+ = \?/);
-  await press(root, 'Start');
   expect(screenText(root)).not.toContain('Tap to start');
+  expect(screenText(root)).toMatch(/\d+ \+ \d+ = \n\?/);
   globalThis.requestAnimationFrame = raf;
 });

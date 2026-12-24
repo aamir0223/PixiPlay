@@ -4,22 +4,23 @@ import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { HintsContext } from '../hints';
 import {
   Animated,
+  Image,
   Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScreenSize } from '../screen';
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
+import { Icon } from '../icons';
 import { winReward } from '../coins';
 import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
+import { CoinsPlus, GameSign, MoreCoins, RoundButton } from '../GameTop';
 import {
   Background,
-  Button,
-  CoinPill,
   Confetti,
   PopStars,
   Popup,
@@ -33,6 +34,7 @@ import {
   CLOTH_COLORS,
   COLOR_NAMES,
   HAIR_COLORS,
+  KINDS,
   PLACES,
   TABS,
   TAB_NAMES,
@@ -45,16 +47,15 @@ import {
 } from './logic';
 import { Scene } from './scenes';
 import { Burst, WinStars } from './fx';
-import { NAVY } from '../premium';
 import { skinned } from '../skin';
 
 const rules = [
   ['👗', 'Each level is a place to go: beach, school, party, snow or sports.'],
   [
     '👆',
-    'Pick a tab (Top, Bottom, Shoes, Extra), then tap a piece to wear it.',
+    'Pick a tab (Top, Bottom, Shoes, Accessories), then tap a piece to wear it.',
   ],
-  ['🎨', 'Tap a color circle to color the piece you are changing.'],
+  ['🎨', 'Tap a color circle: the list jumps to a piece of that color.'],
   ['✅', 'Tap Done. Every piece that suits the place gets a ✓.'],
   ['⭐', 'All 4 right = 3 ★, 3 right = 2 ★, 2 right = 1 ★.'],
   ['✨', 'In the first levels, ✨ shows pieces that fit.'],
@@ -62,14 +63,33 @@ const rules = [
     '🎯',
     'From level 11 a color is wished for, like "Blue top". Miss it and you get at most 2 ★.',
   ],
+  [
+    '🛍️',
+    'From level 6 an item is asked for, like "Wear a hoodie". Miss it and you get at most 2 ★.',
+  ],
   ['👧👦', 'Switch between Girl and Boy any time.'],
 ];
 
 const WISH_ICON = { top: '👕', bottom: '👖', shoes: '👟' };
+// Icons cut from the artist's mockup.
+const ICONS = {
+  girl: require('../art/dress/icon_girl.png'),
+  boy: require('../art/dress/icon_boy.png'),
+  hair: require('../art/dress/icon_hair.png'),
+  top: require('../art/dress/icon_top.png'),
+  bottom: require('../art/dress/icon_bottom.png'),
+  shoes: require('../art/dress/icon_shoes.png'),
+  extra: require('../art/dress/icon_extra.png'),
+};
+const LOGO = require('../art/timetwin/logo.png');
+const CARD = 62; // the width of one choice, with its gap
+
+const any = list => list[Math.floor(Math.random() * list.length)];
+const capitals = text => text.replace(/\b\w/g, c => c.toUpperCase());
 
 function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const showHints = useContext(HintsContext);
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const gender = genderOf(progress.dressup.gender);
@@ -80,10 +100,18 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [tab, setTab] = useState('top');
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [showCoins, setShowCoins] = useState(false);
+  const [stage, setStage] = useState(0); // height of the character's window
+  const list = useRef(null);
+  const scrolled = useRef(0);
+  const scrollTo = x => {
+    scrolled.current = Math.max(0, x);
+    list.current?.scrollTo?.({ x: scrolled.current, animated: true });
+  };
   const [result, setResult] = useState(null); // { lines, stars, coins }
   const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
 
-  // A new Girl/Boy choice starts again in pajamas: the wardrobes differ.
+  // A new Girl/Boy choice starts again undressed to vest and shorts: the wardrobes differ.
   const firstGender = useRef(true);
   useEffect(() => {
     if (firstGender.current) {
@@ -92,6 +120,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
     }
     setOutfit(startOutfit(girl));
     setMessage('');
+    scrolled.current = 0;
   }, [girl]);
 
   // The character slowly turns a little from side to side, to show depth.
@@ -107,6 +136,8 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
     sway.start();
     return () => sway.stop();
   }, [turn]);
+  // Counts changes of clothes, to set off the hop and the sparkles.
+  const [changes, setChanges] = useState(0);
   // The character hops when something new goes on, and dances after a win.
   const hop = useRef(new Animated.Value(0)).current;
   const dance = useRef(new Animated.Value(0)).current;
@@ -126,7 +157,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
     ]);
     move.start();
     return () => move.stop();
-  }, [outfit, hop]);
+  }, [changes, hop]);
   const happy = !!result && result.stars > 0;
   useEffect(() => {
     dance.setValue(0);
@@ -177,22 +208,36 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
     const timer = setTimeout(() => setBlink(b => !b), blink ? 130 : 2600);
     return () => clearTimeout(timer);
   }, [blink]);
-  // Counts changes of clothes, to set off the sparkles.
-  const [changes, setChanges] = useState(0);
 
   const items = WARDROBE[gender][tab];
-  const colors = tab === 'hair' ? HAIR_COLORS : CLOTH_COLORS;
   const current = outfit[tab];
+  // A top that comes in several colors shows just those.
+  // (undefined, never false, so shades?.find is safe to call on the hair tab.)
+  const shades = tab === 'hair' ? undefined : PIECES[current.id]?.shades;
+  const colors = shades
+    ? shades.map(s => s.hex)
+    : tab === 'hair'
+    ? HAIR_COLORS
+    : CLOTH_COLORS;
   const dressOn = isDress(outfit);
-  const charSize = Math.max(
-    200,
-    Math.min(360, height - insets.top - insets.bottom - 450),
-  );
+  const charSize = Math.max(180, Math.min(420, (stage || 320) - 6));
 
-  const pick = id => {
-    setOutfit(o => ({ ...o, [tab]: { ...o[tab], id } }));
+  const wear = next => {
+    setOutfit(next);
     setChanges(n => n + 1);
     feedback.pour();
+  };
+  // What an id in the open tab stands for.
+  const piece = id => (tab === 'hair' ? HAIR[id] : PIECES[id]);
+  const pick = id => {
+    // A picture has a color of its own; a drawn piece keeps the chosen one.
+    // A top with several colors keeps the color name worn before, if it has it.
+    const worn = shades?.find(s => s.hex === current.color)?.like;
+    const own = piece(id).shades;
+    const color = own
+      ? (own.find(s => s.like === (worn || current.color)) || own[0]).hex
+      : piece(id).color || worn || current.color;
+    wear({ ...outfit, [tab]: { id, color } });
     if (tab === 'bottom' && dressOn)
       setMessage('You are wearing a dress – pick a top to show the bottom');
     else if (tab === 'top' && PIECES[id].full)
@@ -200,9 +245,47 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
     else setMessage('');
   };
   const paint = color => {
-    setOutfit(o => ({ ...o, [tab]: { ...o[tab], color } }));
-    setChanges(n => n + 1);
-    feedback.pour();
+    // The same top in another color: no hop, the color just melts over.
+    if (shades) {
+      setOutfit({ ...outfit, [tab]: { ...current, color } });
+      feedback.pour();
+      return;
+    }
+    // Pictures can't be recolored: go to the first one of that color instead.
+    if (piece(current.id).image || piece(current.id).bare) {
+      const at = items.findIndex(
+        id =>
+          piece(id).color === color ||
+          piece(id).shades?.some(s => s.like === color),
+      );
+      if (at < 0) return;
+      const match = piece(items[at]).shades?.find(s => s.like === color);
+      wear({
+        ...outfit,
+        [tab]: { id: items[at], color: match ? match.hex : color },
+      });
+      scrollTo(at * CARD);
+    } else {
+      wear({ ...outfit, [tab]: { ...current, color } });
+    }
+  };
+  const random = () => {
+    const next = {};
+    for (const t of TABS) {
+      const id = any(WARDROBE[gender][t]);
+      const made = t === 'hair' ? HAIR[id] : PIECES[id];
+      const own = made.shades ? any(made.shades).hex : made.color;
+      next[t] = {
+        id,
+        color: own || any(t === 'hair' ? HAIR_COLORS : CLOTH_COLORS),
+      };
+    }
+    wear(next);
+    setMessage('');
+  };
+  const reset = () => {
+    wear(startOutfit(girl));
+    setMessage('');
   };
 
   const done = () => {
@@ -239,7 +322,6 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const setGender = g =>
     setProgress(p => ({ ...p, dressup: { ...p.dressup, gender: g } }));
 
-  const thumb = 58;
   return (
     <View
       style={[
@@ -254,179 +336,227 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
 
-      <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={ask}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Level {level}
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            {place.emoji} {place.name}
-          </Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <CoinPill coins={progress.coins} theme={theme} />
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={() => setShowSettings(true)}
-            small
-          />
-        </View>
+      <View style={look.header}>
+        <RoundButton back icon="back" label="Back" onPress={ask} />
+        <Image source={LOGO} style={look.logo} resizeMode="contain" />
+        <CoinsPlus coins={progress.coins} onPlus={() => setShowCoins(true)} />
+        <RoundButton
+          icon="settings"
+          label="Settings"
+          onPress={() => setShowSettings(true)}
+        />
       </View>
 
-      <View style={[styles.task, { backgroundColor: theme.button }]}>
-        <Text style={[styles.taskText, { color: theme.text }]}>
-          {place.task}!
-        </Text>
-        {task.wishes.length > 0 && (
-          <View style={styles.wishes}>
+      <GameSign
+        wide
+        title={`${place.emoji} ${capitals(place.name)} Dress Up`}
+      />
+      <View style={look.task}>
+        <Text style={look.taskText}>✦ {place.task}! ✦</Text>
+        {task.wishes.length + task.wants.length > 0 && (
+          <View style={look.wishes}>
             {task.wishes.map(w => (
-              <View key={w.slot} style={styles.wish}>
-                <View style={[styles.wishDot, { backgroundColor: w.color }]} />
-                <Text style={[styles.wishText, { color: theme.text }]}>
+              <View key={w.slot} style={look.wish}>
+                <View style={[look.wishDot, { backgroundColor: w.color }]} />
+                <Text style={look.wishText}>
                   {WISH_ICON[w.slot]} {COLOR_NAMES[w.color]} {w.slot}
                 </Text>
+              </View>
+            ))}
+            {task.wants.map(w => (
+              <View key={w.slot} style={look.wish}>
+                <Text style={look.wishText}>🛍️ Wear {KINDS[w.kind].say}</Text>
               </View>
             ))}
           </View>
         )}
       </View>
 
-      <View
-        style={[
-          styles.stage,
-          { backgroundColor: place.stage, height: charSize + 12 },
-        ]}
-      >
-        <Scene place={task.place} />
-        <Animated.View style={moves}>
-          <Character
-            girl={girl}
-            outfit={outfit}
-            size={charSize}
-            blink={blink}
-          />
-        </Animated.View>
-        <Burst trigger={changes} />
-        <WinStars show={happy} height={charSize} />
-        <View style={styles.genderSwitch}>
-          {['girl', 'boy'].map(g => (
+      <View style={look.middle}>
+        <View
+          style={[look.stage, { backgroundColor: place.stage }]}
+          onLayout={e => setStage(e.nativeEvent.layout.height)}
+        >
+          <Scene place={task.place} />
+          <Animated.View style={moves}>
+            <Character
+              girl={girl}
+              outfit={outfit}
+              size={charSize}
+              blink={blink}
+            />
+          </Animated.View>
+          <Burst trigger={changes} />
+          <WinStars show={happy} height={charSize} />
+          <View style={look.level}>
+            <Text style={look.levelText}>Level {level}</Text>
+          </View>
+        </View>
+
+        <View style={look.tabs}>
+          <View style={look.genders}>
+            {['girl', 'boy'].map(g => (
+              <Pressable
+                key={g}
+                onPress={() => setGender(g)}
+                accessibilityRole="button"
+                accessibilityLabel={g === 'girl' ? 'Girl' : 'Boy'}
+                accessibilityState={{ selected: gender === g }}
+                style={[look.gender, gender === g && look.tabOn]}
+              >
+                <Image
+                  source={ICONS[g]}
+                  style={look.genderIcon}
+                  resizeMode="contain"
+                />
+                <Text style={[look.genderText, gender === g && look.dark]}>
+                  {g === 'girl' ? 'Girl' : 'Boy'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {TABS.map(t => (
             <Pressable
-              key={g}
-              onPress={() => setGender(g)}
+              key={t}
+              onPress={() => {
+                scrolled.current = 0;
+                setTab(t);
+              }}
               accessibilityRole="button"
-              accessibilityLabel={g === 'girl' ? 'Girl' : 'Boy'}
-              accessibilityState={{ selected: gender === g }}
-              style={[styles.genderItem, gender === g && styles.genderOn]}
+              accessibilityLabel={TAB_NAMES[t]}
+              accessibilityState={{ selected: tab === t }}
+              style={[look.tab, tab === t && look.tabOn]}
             >
-              <Text style={styles.genderText}>
-                {g === 'girl' ? '👧' : '👦'}
+              <Image
+                source={ICONS[t]}
+                style={look.tabIcon}
+                resizeMode="contain"
+              />
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={[look.tabText, tab === t && look.dark]}
+              >
+                {TAB_NAMES[t]}
               </Text>
             </Pressable>
           ))}
         </View>
       </View>
 
-      <Text style={[shared.message, { color: theme.muted }]}>{message}</Text>
+      <Text numberOfLines={1} style={look.message}>
+        {message}
+      </Text>
 
-      <View style={styles.tabs}>
-        {TABS.map(t => (
-          <Pressable
-            key={t}
-            onPress={() => setTab(t)}
-            accessibilityRole="button"
-            accessibilityLabel={TAB_NAMES[t]}
-            accessibilityState={{ selected: tab === t }}
-            style={[
-              styles.tab,
-              { backgroundColor: tab === t ? NAVY.gold : theme.button },
-            ]}
-          >
-            <Text
-              style={[
-                styles.tabText,
-                { color: tab === t ? '#130a3a' : theme.text },
-              ]}
-            >
-              {TAB_NAMES[t]}
-            </Text>
-          </Pressable>
-        ))}
+      <View style={look.title}>
+        <Image source={ICONS[tab]} style={look.tabIcon} resizeMode="contain" />
+        <Text style={look.titleText}>{TAB_NAMES[tab]}</Text>
+      </View>
+      <View style={look.choices}>
+        <Pressable
+          onPress={() => scrollTo(scrolled.current - CARD * 4)}
+          accessibilityRole="button"
+          accessibilityLabel="Earlier choices"
+          hitSlop={8}
+        >
+          <View style={look.arrow}>
+            <Icon name="back" size={16} color="#3b2fc4" />
+          </View>
+        </Pressable>
+        <ScrollView
+          key={gender + tab} // each list starts at its first piece
+          ref={list}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={32}
+          onScroll={e => {
+            scrolled.current = e.nativeEvent.contentOffset.x;
+          }}
+          contentContainerStyle={look.items}
+        >
+          {items.map(id => {
+            const on = current.id === id;
+            const name = tab === 'hair' ? HAIR[id].name : PIECES[id].name;
+            const hint =
+              showHints && task.hints && tab !== 'hair' && fits(id, task.place);
+            return (
+              <Pressable
+                key={id}
+                onPress={() => pick(id)}
+                accessibilityRole="button"
+                accessibilityLabel={name}
+                accessibilityState={{ selected: on }}
+                style={[look.item, on && look.itemOn]}
+              >
+                {id === 'none' || PIECES[id]?.bare ? (
+                  <Text style={look.none}>∅</Text>
+                ) : (
+                  <Thumb tab={tab} id={id} color={current.color} size={50} />
+                )}
+                {hint && <Text style={look.sparkle}>✨</Text>}
+                {on && <Text style={look.tick}>✓</Text>}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        <Pressable
+          onPress={() => scrollTo(scrolled.current + CARD * 4)}
+          accessibilityRole="button"
+          accessibilityLabel="More choices"
+          hitSlop={8}
+        >
+          <View style={[look.arrow, look.flip]}>
+            <Icon name="back" size={16} color="#3b2fc4" />
+          </View>
+        </Pressable>
       </View>
 
-      <ScrollView
-        key={tab} // each tab starts at its first piece
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.itemsScroll}
-        contentContainerStyle={styles.items}
-      >
-        {items.map(id => {
-          const on = current.id === id;
-          const name = tab === 'hair' ? HAIR[id].name : PIECES[id].name;
-          const hint =
-            showHints && task.hints && tab !== 'hair' && fits(id, task.place);
-          return (
-            <Pressable
-              key={id}
-              onPress={() => pick(id)}
-              accessibilityRole="button"
-              accessibilityLabel={name}
-              accessibilityState={{ selected: on }}
-              style={[
-                styles.item,
-                { width: thumb + 8, backgroundColor: theme.button },
-                on && { borderColor: NAVY.gold },
-              ]}
-            >
-              {id === 'none' ? (
-                <Text style={[styles.none, { color: theme.muted }]}>∅</Text>
-              ) : (
-                <Thumb tab={tab} id={id} color={current.color} size={thumb} />
-              )}
-              {hint && <Text style={styles.sparkle}>✨</Text>}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      <View style={styles.swatches}>
+      <View style={[look.swatches, tab === 'extra' && look.hidden]}>
         {colors.map(c => (
           <Pressable
             key={c}
             onPress={() => paint(c)}
             accessibilityRole="button"
-            accessibilityLabel={COLOR_NAMES[c] ?? 'Hair color'}
+            accessibilityLabel={
+              COLOR_NAMES[c] ??
+              (shades ? `Color ${colors.indexOf(c) + 1}` : 'Hair color')
+            }
             accessibilityState={{ selected: current.color === c }}
             disabled={current.id === 'none'}
             style={[
-              styles.swatch,
+              look.swatch,
               { backgroundColor: c, opacity: current.id === 'none' ? 0.3 : 1 },
-              current.color === c && styles.swatchOn,
+              current.color === c && look.swatchOn,
             ]}
           />
         ))}
       </View>
 
-      <View style={styles.footer}>
-        <Button
-          label="Done ✓"
-          accessibilityLabel="Done"
-          theme={theme}
-          onPress={done}
-        />
+      <Pressable
+        onPress={done}
+        accessibilityRole="button"
+        accessibilityLabel="Done"
+        style={look.done}
+      >
+        <Text style={look.doneText}>✓ Done</Text>
+      </Pressable>
+      <View style={look.bottom}>
+        <Pressable
+          onPress={random}
+          accessibilityRole="button"
+          accessibilityLabel="Random"
+          style={[look.small, look.purple]}
+        >
+          <Text style={look.smallText}>🔀 Random</Text>
+        </Pressable>
+        <Pressable
+          onPress={reset}
+          accessibilityRole="button"
+          accessibilityLabel="Reset"
+          style={[look.small, look.blue]}
+        >
+          <Text style={look.smallText}>↺ Reset</Text>
+        </Pressable>
       </View>
 
       {result && (
@@ -493,6 +623,14 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
         </Popup>
       )}
 
+      {showCoins && (
+        <MoreCoins
+          theme={theme}
+          setProgress={setProgress}
+          onClose={() => setShowCoins(false)}
+        />
+      )}
+
       {asking && <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} />}
 
       {showSettings && (
@@ -539,74 +677,6 @@ export default function Dressup({ progress, setProgress, onHome }) {
 
 const styles = skinned(
   StyleSheet.create({
-    task: {
-      marginTop: 10,
-      paddingVertical: 8,
-      paddingHorizontal: 16,
-      borderRadius: 14,
-      alignItems: 'center',
-      maxWidth: 380,
-    },
-    taskText: { fontSize: 16, fontWeight: '800', textAlign: 'center' },
-    wishes: { flexDirection: 'row', gap: 12, marginTop: 4 },
-    wish: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-    wishDot: {
-      width: 14,
-      height: 14,
-      borderRadius: 7,
-      borderWidth: 1.5,
-      borderColor: '#fff',
-    },
-    wishText: { fontSize: 14, fontWeight: '700' },
-    stage: {
-      marginTop: 10,
-      width: '92%',
-      maxWidth: 380,
-      borderRadius: 24,
-      alignItems: 'center',
-      justifyContent: 'flex-end',
-      overflow: 'hidden',
-    },
-    genderSwitch: { position: 'absolute', top: 8, right: 8, gap: 6 },
-    genderItem: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: 'rgba(0,0,0,0.2)',
-    },
-    genderOn: { backgroundColor: 'rgba(255,255,255,0.85)' },
-    genderText: { fontSize: 22 },
-    tabs: { flexDirection: 'row', gap: 6, marginTop: 2 },
-    tab: { paddingVertical: 8, paddingHorizontal: 11, borderRadius: 12 },
-    tabText: { fontSize: 14, fontWeight: '800' },
-    itemsScroll: { flexGrow: 0, marginTop: 10, width: '100%' },
-    items: { paddingHorizontal: 14, gap: 8 },
-    item: {
-      height: 70,
-      borderRadius: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 3,
-      borderColor: 'transparent',
-    },
-    none: { fontSize: 30, fontWeight: '700' },
-    sparkle: { position: 'absolute', top: 0, right: 2, fontSize: 14 },
-    swatches: { flexDirection: 'row', gap: 9, marginTop: 12 },
-    swatch: {
-      width: 32,
-      height: 32,
-      borderRadius: 16,
-      borderWidth: 2,
-      borderColor: 'rgba(0,0,0,0.25)',
-    },
-    swatchOn: {
-      borderWidth: 4,
-      borderColor: '#fff',
-      transform: [{ scale: 1.15 }],
-    },
-    footer: { marginTop: 'auto', marginBottom: 16 },
     card: { maxWidth: 360 },
     lines: { marginTop: 10, alignSelf: 'stretch', gap: 4 },
     line: { fontSize: 15, fontWeight: '700' },
@@ -614,3 +684,223 @@ const styles = skinned(
     darkText: { color: '#130a3a' },
   }),
 );
+
+// The screen itself keeps the colors of the design in every theme.
+const panel = {
+  backgroundColor: '#0d4f9e',
+  borderWidth: 2,
+  borderColor: '#4fc3ff',
+};
+const white = { color: '#ffffff', fontWeight: '800' };
+const look = StyleSheet.create({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    alignSelf: 'stretch',
+    paddingHorizontal: 12,
+    paddingTop: 6,
+  },
+  logo: { width: 112, height: 44 },
+  task: {
+    ...panel,
+    alignItems: 'center',
+    borderRadius: 18,
+    paddingHorizontal: 18,
+    paddingVertical: 4,
+    marginTop: 2,
+  },
+  taskText: { ...white, fontSize: 14 },
+  wishes: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 12,
+    marginTop: 2,
+  },
+  wish: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  wishDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: '#fff',
+  },
+  wishText: { ...white, fontSize: 13 },
+  middle: {
+    flex: 1,
+    flexDirection: 'row',
+    alignSelf: 'stretch',
+    gap: 8,
+    paddingHorizontal: 10,
+    marginTop: 8,
+  },
+  stage: {
+    flex: 1,
+    borderRadius: 22,
+    borderWidth: 3,
+    borderColor: '#7fdcff',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  level: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    backgroundColor: 'rgba(8,40,90,0.75)',
+  },
+  levelText: { ...white, fontSize: 12 },
+  genders: { flexDirection: 'row', gap: 4 },
+  gender: {
+    flex: 1,
+    height: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    borderRadius: 14,
+    backgroundColor: '#1565c0',
+    borderWidth: 2,
+    borderColor: '#64c8ff',
+  },
+  genderIcon: { width: 20, height: 20 },
+  genderText: { ...white, fontSize: 12 },
+  tabs: {
+    ...panel,
+    width: 142,
+    borderRadius: 20,
+    padding: 6,
+    gap: 6,
+    justifyContent: 'center',
+  },
+  tab: {
+    flex: 1,
+    maxHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 7,
+    borderRadius: 16,
+    backgroundColor: '#1565c0',
+    borderWidth: 2,
+    borderColor: '#64c8ff',
+  },
+  tabOn: { backgroundColor: '#ffd23f', borderColor: '#fff3b0' },
+  tabIcon: { width: 26, height: 24 },
+  tabText: { ...white, flex: 1, fontSize: 13 },
+  dark: { color: '#2a1a5e' },
+  message: { ...white, fontSize: 12, height: 18, marginTop: 2 },
+  title: {
+    ...panel,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 18,
+    paddingHorizontal: 26,
+    paddingVertical: 3,
+    marginBottom: 2,
+  },
+  titleText: { ...white, fontSize: 15 },
+  choices: {
+    ...panel,
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    marginHorizontal: 10,
+    borderRadius: 20,
+    paddingHorizontal: 8,
+    paddingTop: 14,
+    paddingBottom: 8,
+    gap: 6,
+  },
+  arrow: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#dbe9ff',
+  },
+  flip: { transform: [{ rotate: '180deg' }] },
+  items: { gap: 6 },
+  item: {
+    width: CARD - 6,
+    height: 68,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#aee3ff',
+    borderWidth: 3,
+    borderColor: '#e3f6ff',
+  },
+  itemOn: { borderColor: '#ffd23f', backgroundColor: '#dff6c9' },
+  none: { fontSize: 28, fontWeight: '700', color: '#2a5a8a' },
+  sparkle: { position: 'absolute', top: 0, right: 1, fontSize: 12 },
+  tick: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    overflow: 'hidden',
+    textAlign: 'center',
+    fontSize: 11,
+    lineHeight: 18,
+    color: '#ffffff',
+    backgroundColor: '#3bae2a',
+  },
+  swatches: {
+    ...panel,
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+    borderRadius: 24,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  hidden: { opacity: 0 },
+  swatch: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+  },
+  swatchOn: {
+    borderWidth: 4,
+    borderColor: '#ffd23f',
+    transform: [{ scale: 1.15 }],
+  },
+  done: {
+    marginTop: 10,
+    paddingHorizontal: 56,
+    paddingVertical: 8,
+    borderRadius: 26,
+    backgroundColor: '#3fbf2f',
+    borderWidth: 3,
+    borderColor: '#b6f58a',
+  },
+  doneText: { ...white, fontSize: 22 },
+  bottom: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignSelf: 'stretch',
+    paddingHorizontal: 24,
+    marginTop: 4,
+    marginBottom: 8,
+  },
+  small: {
+    borderRadius: 20,
+    borderWidth: 2,
+    paddingHorizontal: 18,
+    paddingVertical: 7,
+  },
+  purple: { backgroundColor: '#8b46e0', borderColor: '#d3a8ff' },
+  blue: { backgroundColor: '#1976d2', borderColor: '#8fd0ff' },
+  smallText: { ...white, fontSize: 14 },
+});

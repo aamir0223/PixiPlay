@@ -1,9 +1,9 @@
-// Dots and Boxes rules, for two players on one phone or against the computer. No phone code here.
+// Dots and Boxes rules, for 2 or 3 players on one phone or against the computer. No phone code here.
 //
 // A board of n×n boxes has (n+1)×(n+1) dots. Lines between dots:
 //   across (kind 'h'): rows 0..n, columns 0..n-1, at index r*n + c
 //   down   (kind 'v'): rows 0..n-1, columns 0..n, at index r*(n+1) + c
-// Each line and box holds 0 (empty) or the player (1 or 2) who took it.
+// Each line and box holds 0 (empty) or the player (1, 2 or 3) who took it.
 // Drawing the 4th side of a box wins it, and that player goes again.
 
 export const SIZES = [
@@ -13,15 +13,17 @@ export const SIZES = [
 ];
 
 /**
- * cpu: null for two players, or 'easy' / 'medium' / 'hard' when player 2
+ * cpu: null for people only, or 'easy' / 'medium' / 'hard' when player 2
  * is the computer.
  * @param {number} n
  * @param {string | null} [cpu]
+ * @param {number} [players] 2 or 3 (the computer only plays with 2)
  */
-export function newGame(n, cpu = null) {
+export function newGame(n, cpu = null, players = 2) {
   return {
     n,
     cpu,
+    players: cpu ? 2 : players,
     h: Array((n + 1) * n).fill(0),
     v: Array(n * (n + 1)).fill(0),
     boxes: Array(n * n).fill(0),
@@ -81,39 +83,48 @@ export function draw(g, kind, r, c) {
       h,
       v,
       boxes,
-      turn: won ? g.turn : 3 - g.turn,
+      turn: won ? g.turn : (g.turn % playersOf(g)) + 1,
       last: { kind, r, c },
     },
     won,
   };
 }
 
-export const score = g => [
-  g.boxes.filter(b => b === 1).length,
-  g.boxes.filter(b => b === 2).length,
-];
+// Games saved before there were 3 players have no count.
+export const playersOf = g => g.players ?? 2;
+
+export const score = g =>
+  Array.from(
+    { length: playersOf(g) },
+    (_, i) => g.boxes.filter(b => b === i + 1).length,
+  );
 export const isOver = g => g.boxes.every(b => b !== 0);
 
-// 1 or 2 for the winner, 0 for a draw, null while playing.
+// The winner's number, 0 for a draw at the top, null while playing.
 export function winner(g) {
   if (!isOver(g)) return null;
-  const [a, b] = score(g);
-  return a > b ? 1 : b > a ? 2 : 0;
+  const all = score(g);
+  const best = Math.max(...all);
+  return all.filter(x => x === best).length === 1 ? all.indexOf(best) + 1 : 0;
 }
 
 // Is this saved game still a valid one?
 export function validGame(g) {
   if (!g || typeof g !== 'object' || !SIZES.some(s => s.n === g.n))
     return false;
+  const players = playersOf(g);
+  if (players !== 2 && !(players === 3 && g.cpu == null)) return false;
   const ok = (a, len) =>
     Array.isArray(a) &&
     a.length === len &&
-    a.every(x => x === 0 || x === 1 || x === 2);
+    a.every(x => Number.isInteger(x) && x >= 0 && x <= players);
   return (
     ok(g.h, (g.n + 1) * g.n) &&
     ok(g.v, g.n * (g.n + 1)) &&
     ok(g.boxes, g.n * g.n) &&
-    (g.turn === 1 || g.turn === 2) &&
+    Number.isInteger(g.turn) &&
+    g.turn >= 1 &&
+    g.turn <= players &&
     (g.cpu == null || CPU_LEVELS.some(l => l.key === g.cpu))
   );
 }

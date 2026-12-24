@@ -17,8 +17,8 @@ import {
   StatusBar,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScreenSize } from '../screen';
 import { Text, AnimatedText } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
@@ -111,7 +111,7 @@ function placementsCovering(grid, shape, row, col) {
 
 // One round of a level.
 function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const goal = levelGoal(level);

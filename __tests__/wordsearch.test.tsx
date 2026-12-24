@@ -287,7 +287,7 @@ describe('screen', () => {
     await openGame(root, 'Word Search');
     await settle();
     await press(root, 'Level 1, 0 stars');
-    expect(screenText(root)).toContain('Mistakes: 0');
+    expect(screenText(root)).toContain('Mistakes: \n0');
     expect((await saved()).wordsearch.round.found).toEqual([0]);
   });
 });

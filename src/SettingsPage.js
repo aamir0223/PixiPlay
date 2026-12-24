@@ -2,6 +2,7 @@
 // hints. The back arrow (or the phone's back button) closes it.
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   BackHandler,
   Image,
   Pressable,
@@ -11,6 +12,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { allowReminders } from './reminders';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './text';
 import { Icon } from './icons';
@@ -55,7 +57,11 @@ function Heading({ picture, title, line, side }) {
 function Row({ picture, label, line, value, onChange }) {
   return (
     <View style={styles.row}>
-      <Image source={picture} style={styles.rowPicture} />
+      {picture ? (
+        <Image source={picture} style={styles.rowPicture} />
+      ) : (
+        <Text style={styles.rowEmoji}>🔔</Text>
+      )}
       <View style={styles.flex}>
         <Text style={styles.rowLabel}>{label}</Text>
         <Text style={styles.rowLine}>{line}</Text>
@@ -77,6 +83,16 @@ export function SettingsPanel({ progress, onChange, onClose }) {
   const insets = useSafeAreaInsets();
   const { settings } = progress;
   const set = change => onChange({ settings: { ...settings, ...change } });
+  const setReminders = async on => {
+    if (on && !(await allowReminders())) {
+      Alert.alert(
+        'Notifications are off',
+        "Allow notifications for PixiPlay in your phone's settings first.",
+      );
+      return;
+    }
+    set({ reminders: on });
+  };
   // a locked theme asks for a second tap before coins are spent
   const [asking, setAsking] = useState(null);
   const pickTheme = key => {
@@ -238,6 +254,13 @@ export function SettingsPanel({ progress, onChange, onClose }) {
               value={settings.hints !== false}
               onChange={v => set({ hints: v })}
             />
+            <View style={styles.divider} />
+            <Row
+              label="Daily Reminder"
+              line="One friendly reminder at 5 pm"
+              value={settings.reminders !== false}
+              onChange={setReminders}
+            />
           </View>
 
           <Heading picture={require('./art/headAbout.png')} title="About" />
@@ -317,6 +340,7 @@ const styles = skinned(
       gap: 12,
       paddingVertical: 8,
     },
+    rowEmoji: { width: 40, fontSize: 28, textAlign: 'center' },
     rowPicture: { width: 42, height: 34, resizeMode: 'contain' },
     rowLabel: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
     rowLine: { color: NAVY.soft, fontSize: 11 },

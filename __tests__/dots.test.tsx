@@ -103,10 +103,11 @@ test('a full game ends with a winner or a draw', () => {
 test('two players play on the screen; the game is saved and counted', async () => {
   const root = await renderApp();
   expect(screenText(root)).toContain(
-    'Two players share one phone and take turns',
+    'Two or three players share one phone and take turns',
   );
   await press(root, 'Got it');
   await press(root, 'Small board');
+  await press(root, 'Start game');
   expect(screenText(root)).toContain('Player 1: tap between two dots');
   await press(root, 'Line across, row 1, column 1');
   expect(screenText(root)).toContain('Player 2: tap between two dots');
@@ -164,6 +165,7 @@ test('playing the computer: it answers each line and the result is saved', async
   await press(root, 'vs Computer');
   await press(root, 'Easy');
   await press(root, 'Small board');
+  await press(root, 'Start game');
   expect(screenText(root)).toContain('You: tap between two dots');
   const wait = () =>
     ReactTestRenderer.act(async () => {
@@ -191,3 +193,30 @@ test('playing the computer: it answers each line and the result is saved', async
   expect(p.dots.mode).toBe('cpu');
   expect(p.dots.vsCpu.easy.reduce((a: number, b: number) => a + b, 0)).toBe(1);
 }, 60000);
+
+test('three players take turns, and a tie at the top is a draw', () => {
+  let g = newGame(3, null, 3);
+  g = draw(g, 'h', 0, 0)!.game;
+  expect(g.turn).toBe(2);
+  g = draw(g, 'h', 0, 1)!.game;
+  expect(g.turn).toBe(3);
+  g = draw(g, 'h', 0, 2)!.game;
+  expect(g.turn).toBe(1);
+  expect(score(g)).toEqual([0, 0, 0]);
+  const full = { ...g, boxes: [1, 1, 1, 1, 2, 2, 2, 2, 3] };
+  expect(winner(full)).toBe(0);
+  expect(winner({ ...full, boxes: [1, 1, 1, 1, 2, 2, 3, 3, 3] })).toBe(1);
+});
+
+test('choosing 3 players starts a game with three scores', async () => {
+  const root = await renderApp();
+  await press(root, 'Got it');
+  await press(root, '3 players');
+  await press(root, 'Small board');
+  await press(root, 'Start game');
+  expect(screenText(root)).toContain('Player 3');
+  await press(root, 'Line across, row 1, column 1');
+  await press(root, 'Line across, row 1, column 2');
+  expect(screenText(root)).toContain('Player 3: tap between two dots');
+  expect((await saved()).dots.game.players).toBe(3);
+});

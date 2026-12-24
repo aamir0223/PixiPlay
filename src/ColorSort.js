@@ -14,8 +14,8 @@ import {
   StatusBar,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScreenSize } from './screen';
 import { Text } from './text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { ClipPath, Defs, Path, Rect } from 'react-native-svg';
@@ -455,7 +455,7 @@ function Game({
   onOpenSettings,
   onNext,
 }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   // A saved board continues where the player left off; otherwise build the level.
   const [level, setLevel] = useState(

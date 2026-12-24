@@ -1,24 +1,16 @@
 // Word Search: slide a finger over the letters of a hidden word.
 // You can also tap the first letter, then tap the last one.
 // Wrong tries cost stars but never end the level.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Pressable,
-  StatusBar,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import { useScreenSize } from '../screen';
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { HINT_COST, winReward } from '../coins';
 import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
-  HintButton,
   Background,
-  Button,
-  CoinPill,
   Confetti,
   PopStars,
   THEMES,
@@ -27,6 +19,14 @@ import {
   QuitPopup,
 } from '../ui';
 import { SettingsPanel } from '../SettingsPage';
+import {
+  Action,
+  CoinsPlus,
+  GameSign,
+  MoreCoins,
+  RoundButton,
+} from '../GameTop';
+import { HintsContext } from '../hints';
 import {
   hint,
   isDone,
@@ -38,8 +38,19 @@ import {
 } from './logic';
 import { skinned } from '../skin';
 
-const PANEL = '#f3f0ff';
-const INK = '#130a3a';
+const PANEL = '#e6f5ff';
+const INK = '#0b2a66';
+// A picture for each word list.
+const ICONS = {
+  Animals: '🐾',
+  Fruits: '🍎',
+  Colors: '🎨',
+  Nature: '🌳',
+  Food: '🍔',
+  'At school': '✏️',
+  'Toys and fun': '🧸',
+  'Around town': '🏠',
+};
 const SELECTING = '#ffe066';
 // One color for each found word.
 const WORD_COLORS = [
@@ -76,6 +87,8 @@ function Pill({ cells, size, cell, color }) {
         height: h,
         borderRadius: h / 2,
         backgroundColor: color,
+        borderWidth: 2,
+        borderColor: '#ffffff',
         transform: [{ rotate: `${Math.atan2(by - ay, bx - ax)}rad` }],
       }}
     />
@@ -126,7 +139,7 @@ function wordSearchRules() {
     ],
     [
       '📋',
-      'The words to find are listed under the grid. Found words get crossed out.',
+      'The words to find are listed under the grid. Found words get a green tick.',
     ],
     ['👉', 'Or tap the first letter, then tap the last letter.'],
     ['❌', 'A wrong try is a mistake. Up to 2 mistakes = 3 ★.'],
@@ -136,7 +149,7 @@ function wordSearchRules() {
 
 // One level.
 function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const puzzle = useMemo(() => makeLevel(level), [level]);
@@ -153,12 +166,14 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { stars, coins }
   const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
+  const [showCoins, setShowCoins] = useState(false);
+  const hints = useContext(HintsContext);
   const done = isDone(round, puzzle);
 
   const cell = Math.floor(
     Math.min(
-      (width - 32) / size,
-      (height - insets.top - insets.bottom - 400) / size,
+      (width - 36) / size,
+      (height - insets.top - insets.bottom - 420) / size,
       62,
     ),
   );
@@ -280,8 +295,6 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
     setMessage('');
   };
 
-  const mistakeText = `Mistakes: ${round.mistakes}`;
-
   return (
     <View
       style={[
@@ -296,115 +309,101 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
 
-      <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={ask}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Level {level}
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            {puzzle.theme}
-            {'  ·  '}
-            {words.length} words
-          </Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <CoinPill coins={progress.coins} theme={theme} />
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={() => setShowSettings(true)}
-            small
-          />
-        </View>
+      <View style={styles.top}>
+        <RoundButton back icon="back" label="Back" onPress={ask} />
+        <GameSign title={`Level ${level}`} />
+        <CoinsPlus coins={progress.coins} onPlus={() => setShowCoins(true)} />
+        <RoundButton
+          icon="settings"
+          label="Settings"
+          onPress={() => setShowSettings(true)}
+        />
+      </View>
+      <View style={[styles.pill, styles.themePill]}>
+        <Text style={styles.themeText}>
+          {ICONS[puzzle.theme] ?? '🔤'} {puzzle.theme} · {words.length} words
+        </Text>
       </View>
 
-      <Text
-        style={[
-          styles.mistakes,
-          round.mistakes ? styles.red : { color: theme.text },
-        ]}
-      >
-        {mistakeText}
-      </Text>
-      <Text style={[shared.message, { color: theme.muted }]}>
-        {message || 'Slide over the letters of a word'}
-      </Text>
+      <View style={[styles.pill, styles.mistakePill]}>
+        <Text style={styles.mistakes}>
+          {round.mistakes ? '❌' : '✅'} Mistakes:{' '}
+          <Text style={round.mistakes ? styles.red : styles.gold}>
+            {round.mistakes}
+          </Text>
+        </Text>
+      </View>
+      <View style={[styles.pill, styles.tip]}>
+        <Text style={styles.tipText}>
+          {message || 'ℹ️ Slide over the letters of a word'}
+        </Text>
+      </View>
 
-      <View
-        accessibilityLabel="Letter grid"
-        accessibilityHint="Slide over the letters of a word, or tap its first and last letter"
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderTerminationRequest={() => false}
-        onResponderGrant={onGrant}
-        onResponderMove={onMove}
-        onResponderRelease={onRelease}
-        style={[styles.grid, { width: gridPx, height: gridPx }]}
-      >
-        {round.found.map(i => (
-          <Pill
-            key={words[i].word}
-            cells={words[i].cells}
-            size={size}
-            cell={cell}
-            color={WORD_COLORS[i % WORD_COLORS.length]}
-          />
-        ))}
-        {sel.length > 0 && (
-          <Pill cells={sel} size={size} cell={cell} color={SELECTING} />
-        )}
-        {round.hints
-          .filter(i => !round.found.includes(i))
-          .map(i => {
-            const first = words[i].cells[0];
-            return (
+      <View style={styles.frame}>
+        <View
+          accessibilityLabel="Letter grid"
+          accessibilityHint="Slide over the letters of a word, or tap its first and last letter"
+          onStartShouldSetResponder={() => true}
+          onMoveShouldSetResponder={() => true}
+          onResponderTerminationRequest={() => false}
+          onResponderGrant={onGrant}
+          onResponderMove={onMove}
+          onResponderRelease={onRelease}
+          style={[styles.grid, { width: gridPx, height: gridPx }]}
+        >
+          {round.found.map(i => (
+            <Pill
+              key={words[i].word}
+              cells={words[i].cells}
+              size={size}
+              cell={cell}
+              color={WORD_COLORS[i % WORD_COLORS.length]}
+            />
+          ))}
+          {sel.length > 0 && (
+            <Pill cells={sel} size={size} cell={cell} color={SELECTING} />
+          )}
+          {round.hints
+            .filter(i => !round.found.includes(i))
+            .map(i => {
+              const first = words[i].cells[0];
+              return (
+                <View
+                  key={`hint-${i}`}
+                  pointerEvents="none"
+                  style={[
+                    styles.ring,
+                    {
+                      left: (first % size) * cell + 2,
+                      top: Math.floor(first / size) * cell + 2,
+                      width: cell - 4,
+                      height: cell - 4,
+                      borderRadius: (cell - 4) / 2,
+                    },
+                  ]}
+                />
+              );
+            })}
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            {grid.split('').map((ch, i) => (
               <View
-                key={`hint-${i}`}
-                pointerEvents="none"
+                key={i}
                 style={[
-                  styles.ring,
+                  styles.letterBox,
                   {
-                    left: (first % size) * cell + 2,
-                    top: Math.floor(first / size) * cell + 2,
-                    width: cell - 4,
-                    height: cell - 4,
-                    borderRadius: (cell - 4) / 2,
+                    left: (i % size) * cell,
+                    top: Math.floor(i / size) * cell,
+                    width: cell,
+                    height: cell,
                   },
                 ]}
-              />
-            );
-          })}
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          {grid.split('').map((ch, i) => (
-            <View
-              key={i}
-              style={[
-                styles.letterBox,
-                {
-                  left: (i % size) * cell,
-                  top: Math.floor(i / size) * cell,
-                  width: cell,
-                  height: cell,
-                },
-              ]}
-            >
-              <Text style={[styles.letter, { fontSize: cell * 0.5 }]}>
-                {ch}
-              </Text>
-            </View>
-          ))}
+              >
+                <Text style={[styles.letter, { fontSize: cell * 0.5 }]}>
+                  {ch}
+                </Text>
+              </View>
+            ))}
+          </View>
         </View>
       </View>
 
@@ -415,45 +414,41 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
             <View
               key={w.word}
               accessibilityLabel={`${w.word}${found ? ', found' : ''}`}
-              style={[
-                styles.chip,
-                {
-                  backgroundColor: found
-                    ? WORD_COLORS[i % WORD_COLORS.length]
-                    : theme.button,
-                },
-              ]}
+              style={[styles.pill, styles.chip]}
             >
-              <Text
-                style={[
-                  styles.chipText,
-                  found ? styles.chipFound : { color: theme.text },
-                ]}
-              >
-                {w.word}
-              </Text>
+              <View style={[styles.tick, found && styles.tickOn]}>
+                <Text style={styles.tickText}>{found ? '✓' : ''}</Text>
+              </View>
+              <Text style={styles.chipText}>{w.word}</Text>
             </View>
           );
         })}
       </View>
 
       <View style={styles.tools}>
-        <HintButton
-          label={`Hint 🪙${HINT_COST}`}
-          accessibilityLabel="Hint"
-          theme={theme}
-          onPress={useHint}
-          disabled={done}
-          small
-        />
-        <Button
+        {hints && (
+          <Action
+            row
+            icon="hint"
+            label={`Hint 🪙${HINT_COST}`}
+            name="Hint"
+            color="#8b3fe0"
+            edge="#d4a8ff"
+            onPress={useHint}
+            disabled={done}
+          />
+        )}
+        <Action
+          row
+          icon="restart"
           label="Restart"
-          theme={theme}
+          name="Restart"
+          color="#1677e0"
+          edge="#8fd0ff"
           onPress={restart}
           disabled={
             !round.found.length && !round.mistakes && !round.hints.length
           }
-          small
         />
       </View>
 
@@ -499,6 +494,14 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
             </View>
           </View>
         </Popup>
+      )}
+
+      {showCoins && (
+        <MoreCoins
+          theme={theme}
+          setProgress={setProgress}
+          onClose={() => setShowCoins(false)}
+        />
       )}
 
       {asking && (
@@ -552,10 +555,47 @@ export default function WordSearch({ progress, setProgress, onHome }) {
 
 const styles = skinned(
   StyleSheet.create({
-    mistakes: { fontSize: 18, fontWeight: '700', marginTop: 10 },
-    red: { color: '#ff8a8a' },
-    grid: {
+    top: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      alignSelf: 'stretch',
+      paddingHorizontal: 12,
       marginTop: 6,
+    },
+    pill: {
+      borderRadius: 22,
+      backgroundColor: 'rgba(8,45,110,0.92)',
+      borderWidth: 2,
+      borderColor: '#6fb8f0',
+    },
+    themePill: { marginTop: 2, paddingHorizontal: 16, paddingVertical: 2 },
+    themeText: { color: '#ffffff', fontSize: 14, fontWeight: '900' },
+    mistakePill: { marginTop: 10, paddingHorizontal: 26, paddingVertical: 4 },
+    mistakes: { color: '#ffffff', fontSize: 19, fontWeight: '900' },
+    red: { color: '#ff8a8a' },
+    tip: {
+      marginTop: 10,
+      maxWidth: '94%',
+      paddingHorizontal: 16,
+      paddingVertical: 4,
+    },
+    tipText: {
+      color: '#ffffff',
+      fontSize: 13,
+      fontWeight: '800',
+      textAlign: 'center',
+    },
+    frame: {
+      marginTop: 12,
+      padding: 5,
+      borderRadius: 20,
+      borderWidth: 3,
+      borderColor: '#7fd8ff',
+      backgroundColor: PANEL,
+      elevation: 6,
+    },
+    grid: {
       backgroundColor: PANEL,
       borderRadius: 12,
       overflow: 'hidden',
@@ -579,14 +619,38 @@ const styles = skinned(
       marginTop: 14,
       marginHorizontal: 16,
     },
-    chip: { borderRadius: 14, paddingVertical: 5, paddingHorizontal: 12 },
-    chipText: { fontSize: 15, fontWeight: '800', letterSpacing: 0.5 },
-    chipFound: { color: INK, textDecorationLine: 'line-through' },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      paddingVertical: 5,
+      paddingLeft: 7,
+      paddingRight: 14,
+    },
+    tick: {
+      width: 20,
+      height: 20,
+      borderRadius: 10,
+      borderWidth: 2,
+      borderColor: '#8fd0ff',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    tickOn: { backgroundColor: '#3cbc25', borderColor: '#c8ffb0' },
+    tickText: { color: '#ffffff', fontSize: 12, fontWeight: '900' },
+    chipText: {
+      color: '#ffffff',
+      fontSize: 15,
+      fontWeight: '900',
+      letterSpacing: 0.5,
+    },
     tools: {
       flexDirection: 'row',
-      gap: 10,
+      gap: 12,
+      alignSelf: 'stretch',
+      paddingHorizontal: 40,
       marginTop: 'auto',
-      marginBottom: 12,
+      marginBottom: 16,
     },
     exGrid: { backgroundColor: PANEL, borderRadius: 6, overflow: 'hidden' },
     exCell: {

@@ -14,11 +14,20 @@ const TROPHY =
   'M7 4 H17 V9 A5 5 0 0 1 7 9 Z M7 6 H4 C4 10 5 11 8 11.5 M17 6 H20 C20 10 19 11 16 11.5 M12 14 V18 M8 20 H16';
 
 // The wooden sign with the game's name.
-export function GameSign({ title, sub }) {
+export function GameSign({ title, sub, wide }) {
   const sign = (
-    <View style={styles.sign}>
-      <Image source={SIGN} style={styles.signArt} />
-      <Text numberOfLines={1} adjustsFontSizeToFit style={styles.signText}>
+    <View style={[styles.sign, wide && styles.signWide]}>
+      {/* The wide sign stretches the same picture. */}
+      <Image
+        source={SIGN}
+        style={[styles.signArt, wide && styles.signWide]}
+        resizeMode={wide ? 'stretch' : 'cover'}
+      />
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={[styles.signText, wide && styles.signTextWide]}
+      >
         {title}
       </Text>
     </View>
@@ -66,6 +75,8 @@ export function RoundButton({ icon, label, onPress, disabled, back }) {
 }
 
 const ACTION_ICONS = {
+  pause: 'M9 5v14M15 5v14',
+  check: 'M4 12.5l5 5L20 6.5',
   notes: 'M4 20 L5 15.5 L16 4.5 L19.5 8 L8.5 19 Z M14 6.5 L17.5 10',
   erase: 'M4 15 L13 6 L20 13 L13 20 H9 Z M9 10 L16 17 M13 20 H21',
   peek: 'M2 12 C5 6.5 8.5 5 12 5 S19 6.5 22 12 C19 17.5 15.5 19 12 19 S5 17.5 2 12 Z M12 15.2 A3.2 3.2 0 1 0 12 8.8 A3.2 3.2 0 1 0 12 15.2 Z',
@@ -285,6 +296,8 @@ const styles = skinned(
       textShadowOffset: { width: 0, height: 2 },
       textShadowRadius: 4,
     },
+    signWide: { width: 230 },
+    signTextWide: { width: 180 },
   }),
 );
 

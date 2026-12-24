@@ -18,7 +18,7 @@ import { totalStars } from './themes';
 import { payRewards } from './achievements';
 import AchievementsPage from './AchievementsPage';
 import ProfilePage from './ProfilePage';
-import { FreeCoinsButton, HomeBanner } from './ads';
+import { HomeBanner } from './ads';
 import { NAVY } from './premium';
 import { Icon } from './designIcons';
 import { PICTURE_FOR } from './pictures';
@@ -76,6 +76,15 @@ function gameList(progress) {
       title: 'Color Sort',
       line: 'Pour the colors until every bottle holds one',
       info: `Level ${progress.levelNumber}  ·  ★ ${totalStars(progress.stars)}`,
+    },
+    {
+      screen: 'ghostmaze',
+      kind: 'Arcade',
+      title: 'Ghost Maze',
+      line: 'Dodge the ghosts and reach the star exit',
+      info: `Level ${progress.ghostmaze.levels.unlocked}  ·  ★ ${totalStars(
+        progress.ghostmaze.levels.stars,
+      )}`,
     },
     {
       screen: 'blockfit',
@@ -184,18 +193,18 @@ function gameList(progress) {
       )}`,
     },
     {
-      screen: 'seesaw',
+      screen: 'scale',
       kind: 'Brain',
-      title: 'Seesaw Balance',
-      line: 'Place the weights to balance the seesaw',
-      info: `Level ${progress.seesaw.levels.unlocked}  ·  ★ ${totalStars(
-        progress.seesaw.levels.stars,
+      title: 'Balance Scale',
+      line: 'Put weights on both sides to make them equal',
+      info: `Level ${progress.scale.levels.unlocked}  ·  ★ ${totalStars(
+        progress.scale.levels.stars,
       )}`,
     },
     {
       screen: 'pop',
       kind: 'Brain',
-      title: 'Number Pop',
+      title: 'Math Balloons',
       line: 'Pop the balloon with the right answer',
       info: `Level ${progress.pop.levels.unlocked}  ·  ★ ${totalStars(
         progress.pop.levels.stars,
@@ -453,7 +462,10 @@ export default function Home({
                 onAction={() => onTab('games')}
               />
               <Games games={games.slice(0, 4)} onOpen={onOpen} />
-              <FreeCoinsButton setProgress={setProgress} theme={theme} />
+              {/* Space round it, so a child tapping a card misses the ad. */}
+              <View style={styles.listAd}>
+                <HomeBanner />
+              </View>
               <Games games={games.slice(4)} onOpen={onOpen} />
               <Text style={[styles.footnote, { color: theme.muted }]}>
                 Coins, sound and themes are shared by every game.
@@ -592,6 +604,7 @@ const styles = skinned(
       fontSize: 11,
       fontWeight: '800',
     },
+    listAd: { marginVertical: 16 },
     footnote: { fontSize: 12, marginTop: 20, textAlign: 'center' },
     chipRow: { alignSelf: 'stretch', flexGrow: 0, marginTop: 12 },
     chips: { paddingHorizontal: 12, gap: 10 },

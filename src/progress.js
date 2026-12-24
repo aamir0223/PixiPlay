@@ -12,7 +12,7 @@ import { validRound as validSudokuRound } from './sudoku/logic.js';
 import { validRound as validCrosswordRound } from './crossword/logic.js';
 import { validRound as validWordSearchRound } from './wordsearch/logic.js';
 import { validRound as validTimeTwinRound } from './timetwin/logic.js';
-import { validRound as validSeesawRound } from './seesaw/logic.js';
+import { validRound as validScaleRound } from './scale/logic.js';
 import { validGame as validDots } from './dots/logic.js';
 import { validRound as validMemoryRound } from './memory/logic.js';
 import { validGame as validLudo } from './ludo/logic.js';
@@ -77,7 +77,7 @@ function validBoard(board) {
 //   board: { level, tubes, history },  the level in progress, or null
 //   stars: { [levelNumber]: 1..3 },    best stars won per level
 //   unlocked,                          highest level the player may pick
-//   settings: { sound, vibration, hints },  true = on
+//   settings: { sound, vibration, hints, reminders },  true = on
 //   coins,                             see coins.js
 //   owned: ['car:bolt', …],            extras bought with coins (shop.js)
 //   blockfit: {
@@ -110,13 +110,14 @@ function validBoard(board) {
 //     levels: { stars, unlocked },     best stars per level; highest open level
 //     round: { level, ghosts, path },  the level in progress, or null
 //   }
-//   seesaw: {
+//   scale: {
 //     levels: { stars, unlocked },     best stars per level; highest open level
 //     round: { level, placed, tries }, the level in progress, or null
 //   }
 //   space: { levels: { stars, unlocked } }  (an action game: no level is saved halfway)
-//   dots: { size, game, wins: [p1, p2], draws,   (2 players on one phone)
-//           mode: '2p' | 'cpu', level, vsCpu: { easy: [won, lost, draws], … } }
+//   ghostmaze: { levels: { stars, unlocked } }  (the same)
+//   dots: { size, game, wins: [p1, p2, p3], draws,   (2 or 3 on one phone)
+//           mode: '2p' | '3p' | 'cpu', level, vsCpu: { easy: [won, lost, draws], … } }
 //   ludo: { seats: ['human'|'cpu'|null ×4], game, played, won }  (Board Race)
 //   bubble: { levels: { stars, unlocked } }  (no level is saved halfway)
 //   memory: { levels, round: { level, deck, matched, open, mistakes } | null }
@@ -204,9 +205,9 @@ function decodeDots(d) {
   return {
     size: [3, 4, 5].includes(d?.size) ? d.size : 4,
     game: validDots(d?.game) ? d.game : null,
-    wins: [count(d?.wins?.[0]), count(d?.wins?.[1])],
+    wins: [0, 1, 2].map(i => count(d?.wins?.[i])),
     draws: count(d?.draws),
-    mode: d?.mode === 'cpu' ? 'cpu' : '2p',
+    mode: ['3p', 'cpu'].includes(d?.mode) ? d.mode : '2p',
     level: ['easy', 'medium', 'hard'].includes(d?.level) ? d.level : 'easy',
     vsCpu: Object.fromEntries(
       ['easy', 'medium', 'hard'].map(k => [
@@ -263,6 +264,7 @@ export function decodeProgress(text) {
     sound: data.settings?.sound !== false,
     vibration: data.settings?.vibration !== false,
     hints: data.settings?.hints !== false,
+    reminders: data.settings?.reminders !== false,
   };
   // Saves from before coins existed start with the new-player amount.
   const coins = isInt(data.coins, 0) ? data.coins : START_COINS;
@@ -354,13 +356,13 @@ export function decodeProgress(text) {
         ? tt.round
         : null,
   };
-  const sw = data.seesaw;
-  const seesawLevels = decodeLevels(sw?.levels);
-  const seesaw = {
-    levels: seesawLevels,
+  const sc = data.scale;
+  const scaleLevels = decodeLevels(sc?.levels);
+  const scale = {
+    levels: scaleLevels,
     round:
-      sw?.round?.level <= seesawLevels.unlocked && validSeesawRound(sw.round)
-        ? sw.round
+      sc?.round?.level <= scaleLevels.unlocked && validScaleRound(sc.round)
+        ? sc.round
         : null,
   };
   const mm = data.memory;
@@ -395,8 +397,9 @@ export function decodeProgress(text) {
     crossword,
     wordsearch,
     timetwin,
-    seesaw,
+    scale,
     space: { levels: decodeLevels(data.space?.levels) },
+    ghostmaze: { levels: decodeLevels(data.ghostmaze?.levels) },
     pop: { levels: decodeLevels(data.pop?.levels) },
     snake: { levels: decodeLevels(data.snake?.levels) },
     memory,
@@ -410,5 +413,6 @@ export function decodeProgress(text) {
     rulesSeen: Array.isArray(data.rulesSeen)
       ? data.rulesSeen.filter(k => typeof k === 'string')
       : [],
+    askedReminders: data.askedReminders === true,
   };
 }

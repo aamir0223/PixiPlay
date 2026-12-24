@@ -8,8 +8,8 @@ import {
   StatusBar,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScreenSize } from '../screen';
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
@@ -137,7 +137,7 @@ function Effects({ items, u }) {
 }
 
 function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const settings = useMemo(() => levelSettings(level), [level]);

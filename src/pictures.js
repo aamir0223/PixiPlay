@@ -9,6 +9,7 @@ export const PICTURE_FOR = {
   snake: require('./art/snake.jpg'),
   merge: require('./art/merge.jpg'),
   space: require('./art/space.jpg'),
+  ghostmaze: require('./art/ghostmaze.jpg'),
   memory: require('./art/memory.jpg'),
   sudoku: require('./art/sudoku.jpg'),
   dots: require('./art/dots.jpg'),
@@ -17,7 +18,7 @@ export const PICTURE_FOR = {
   crossword: require('./art/crossword.jpg'),
   wordsearch: require('./art/wordsearch.jpg'),
   timetwin: require('./art/timetwin.jpg'),
-  seesaw: require('./art/seesaw.jpg'),
+  scale: require('./art/scale.jpg'),
   pop: require('./art/pop.jpg'),
   dressup: require('./art/dressup.jpg'),
 };

@@ -8,8 +8,8 @@ import {
   StatusBar,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScreenSize } from '../screen';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -200,7 +200,7 @@ function Aim({ world, w, h }) {
 
 // One level.
 function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const settings = useMemo(() => levelSettings(level), [level]);

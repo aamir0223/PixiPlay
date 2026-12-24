@@ -1,4 +1,5 @@
-// Ads: one small banner at the bottom of the home screen, never during a game.
+// Ads: small banners on the home screen and under every game page (not on the
+// Turbo Ridge race, where it would sit between the driving buttons).
 //
 // PixiPlay is for children, so every request is marked child-directed and
 // under the age of consent, and only G-rated ads are allowed (Google Play

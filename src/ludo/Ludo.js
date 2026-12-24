@@ -10,8 +10,8 @@ import {
   StatusBar,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScreenSize } from '../screen';
 import { Text } from '../text';
 import Svg, {
   Ellipse,
@@ -622,7 +622,7 @@ const nameOf = (seats, pl) => {
 };
 
 function Match({ progress, setProgress, onMenu }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const [game, setGameState] = useState(
@@ -1058,7 +1058,7 @@ const TITLE = require('../art/ludoTitle.png');
 const START_ART = require('../art/startGame.png');
 
 function Menu({ progress, setProgress, onHome, onPlay }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const [showSettings, setShowSettings] = useState(false);

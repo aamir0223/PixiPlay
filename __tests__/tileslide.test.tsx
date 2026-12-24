@@ -70,7 +70,7 @@ test('the home screen has a Tile Slide card that opens its levels', async () => 
   expect(tile('Level 2, locked').props.disabled).toBe(true);
   await press(root, 'Level 1, 0 stars');
   const level = makeLevel(1);
-  expect(screenText(root)).toContain(`3×3  ·  ★★★ in ${level.target} moves`);
+  expect(screenText(root)).toContain(` in ${level.target} moves`);
   expect(tilesOnScreen(root).length).toBe(8);
   expect((await saved()).tileslide.round).toMatchObject({ level: 1, tiles: level.tiles, moves: 0 });
 });
@@ -90,7 +90,7 @@ test('a tile next to the gap slides; a tile out of line does not', async () => {
   const r = (await saved()).tileslide.round;
   expect(r.moves).toBe(1);
   expect(r.tiles).toEqual(slide(tiles, 3, next)!.tiles);
-  expect(screenText(root)).toContain('Moves: 1');
+  expect(screenText(root)).toContain('Moves: \n1');
 });
 
 test('solving a level gives stars and coins, opens the next level and Next level plays it', async () => {
@@ -126,5 +126,5 @@ test('Restart puts the level back to its start', async () => {
   expect((await saved()).tileslide.round.moves).toBe(1);
   await press(root, 'Restart');
   expect((await saved()).tileslide.round).toMatchObject({ tiles, moves: 0 });
-  expect(screenText(root)).toContain('Moves: 0');
+  expect(screenText(root)).toContain('Moves: \n0');
 });

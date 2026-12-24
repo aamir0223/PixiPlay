@@ -6,10 +6,11 @@ import { openGame } from '../test-utils/openGame';
 import {
   judge,
   levelTask,
+  fits,
   startOutfit,
   validOutfit,
 } from '../src/dressup/logic';
-import { WARDROBE, PIECES } from '../src/dressup/art';
+import { WARDROBE, PIECES, HAIR } from '../src/dressup/art';
 
 const KEY = 'colorsort.progress';
 type Root = ReactTestRenderer.ReactTestRenderer;
@@ -80,13 +81,13 @@ test('level 1 is the beach: pajamas fail, a beach outfit gets 3 stars', async ()
   expect(screenText(root)).toContain('Not quite…');
   await press(root, 'Try again');
 
-  await press(root, 'Tank top');
+  await press(root, 'Kitty tee');
   await press(root, 'Bottom');
-  await press(root, 'Shorts');
+  await press(root, 'Wide shorts');
   await press(root, 'Shoes');
-  await press(root, 'Sandals');
-  await press(root, 'Extra');
-  await press(root, 'Sun hat');
+  await press(root, 'Sandals 31');
+  await press(root, 'Accessories');
+  await press(root, 'Sun hat 53');
   await press(root, 'Done');
   expect(screenText(root)).toContain('Perfect!');
   const p = await saved();
@@ -104,12 +105,10 @@ test('the Girl/Boy switch is saved', async () => {
 
 test('every place has something that fits in every slot, for girls and boys', () => {
   for (const g of ['girl', 'boy'] as const) {
-    for (let level = 1; level <= 5; level++) {
+    for (let level = 1; level <= 11; level++) {
       const { place } = levelTask(level);
       for (const slot of ['top', 'bottom', 'shoes', 'extra'] as const) {
-        const ids = WARDROBE[g][slot].filter((id: string) =>
-          (PIECES as any)[id].tags.includes(place),
-        );
+        const ids = WARDROBE[g][slot].filter((id: string) => fits(id, place));
         expect(ids.length).toBeGreaterThan(0);
       }
     }
@@ -138,3 +137,45 @@ test('color wishes start at level 11 and a missed wish caps at 2 stars', () => {
     judge({ ...outfit, top: { id: 'sundress', color: '#4aa3ff' } }, task).stars,
   ).toBe(3);
 });
+
+test('every tab, piece and color button works for both characters', async () => {
+  const root = await renderApp();
+  await press(root, 'Got it');
+  await press(root, 'Level 1, 0 stars');
+  const tabs = [
+    ['hair', 'Hair'],
+    ['top', 'Top'],
+    ['bottom', 'Bottom'],
+    ['shoes', 'Shoes'],
+    ['extra', 'Accessories'],
+  ] as const;
+  const swatches = () =>
+    root.root
+      .findAll(
+        n =>
+          /^(Color \d|Hair color|Red|Pink|Yellow|Green|Blue|Purple|White|Black)$/.test(
+            n.props.accessibilityLabel ?? '',
+          ) && typeof n.props.onPress === 'function',
+      )
+      .map(n => n.props.onPress as () => void);
+  for (const [gender, button] of [
+    ['girl', 'Girl'],
+    ['boy', 'Boy'],
+  ] as const) {
+    await press(root, button);
+    for (const [tab, label] of tabs) {
+      await press(root, label);
+      const ids = WARDROBE[gender][tab];
+      for (const id of [ids[1], ids[2], ids[ids.length - 1], ids[0]]) {
+        const piece: any =
+          tab === 'hair' ? (HAIR as any)[id] : (PIECES as any)[id];
+        await press(root, piece.name);
+        for (let k = 0; k < swatches().length; k++) {
+          await ReactTestRenderer.act(async () => swatches()[k]());
+        }
+      }
+    }
+    await press(root, 'Random');
+    await press(root, 'Reset');
+  }
+}, 120000);

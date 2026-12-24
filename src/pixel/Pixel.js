@@ -1,25 +1,22 @@
 // Pixel Logic: fill squares from the number clues to reveal a hidden picture.
 // Tap or drag to fill; switch to ✕ to mark squares you know are empty.
 // Mistakes cost stars but never end the level.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PanResponder,
   Pressable,
   StatusBar,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScreenSize } from '../screen';
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { HINT_COST, winReward } from '../coins';
 import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
-  HintButton,
   Background,
-  Button,
-  CoinPill,
   Confetti,
   PopStars,
   THEMES,
@@ -28,6 +25,14 @@ import {
   QuitPopup,
 } from '../ui';
 import { SettingsPanel } from '../SettingsPage';
+import {
+  Action,
+  CoinsPlus,
+  GameSign,
+  MoreCoins,
+  RoundButton,
+} from '../GameTop';
+import { HintsContext } from '../hints';
 import {
   cluesFor,
   fill,
@@ -43,7 +48,7 @@ import { NAVY } from '../premium';
 import { skinned } from '../skin';
 
 // The board's outline, drawn outside the squares so they line up with the clues.
-const BORDER = 2;
+const BORDER = 3;
 
 // The revealed picture, colored row by row with the theme's colors.
 function Picture({ sol, size, theme, cellSize }) {
@@ -161,7 +166,7 @@ function pixelRules(theme) {
 
 // One level.
 function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const pic = useMemo(() => levelPicture(level), [level]);
@@ -175,6 +180,8 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { stars, coins }
   const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
+  const [showCoins, setShowCoins] = useState(false);
+  const hints = useContext(HintsContext);
   const done = isDone(round.cells, sol);
 
   // Sizes: clues on the left and on top, then the squares.
@@ -190,7 +197,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const cell = Math.floor(
     Math.min(
       (avail - rowClueW - 4) / size,
-      (height - insets.top - insets.bottom - 330 - colClueH) / size,
+      (height - insets.top - insets.bottom - 400 - colClueH) / size,
     ),
   );
   const gridSize = cell * size;
@@ -342,50 +349,40 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
 
-      <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={ask}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Level {level}
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            {size}×{size}
-            {'  ·  '}★★★ with no mistakes
-          </Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <CoinPill coins={progress.coins} theme={theme} />
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={() => setShowSettings(true)}
-            small
-          />
-        </View>
+      <View style={styles.top}>
+        <RoundButton back icon="back" label="Back" onPress={ask} />
+        <GameSign title={`Level ${level}`} />
+        <CoinsPlus coins={progress.coins} onPlus={() => setShowCoins(true)} />
+        <RoundButton
+          icon="settings"
+          label="Settings"
+          onPress={() => setShowSettings(true)}
+        />
+      </View>
+      <View style={[styles.pill, styles.parPill]}>
+        <Text style={styles.parText}>
+          {size}×{size} · <Text style={styles.gold}>★★★</Text> with no mistakes
+        </Text>
       </View>
 
-      <Text
-        style={[
-          styles.mistakes,
-          { color: round.mistakes ? '#ff8a8a' : theme.text },
-        ]}
-      >
-        Mistakes: {round.mistakes}
-      </Text>
-      <Text style={[shared.message, { color: theme.muted }]}>
-        {message || 'Numbers show the runs of filled squares in each line'}
-      </Text>
+      <View style={[styles.pill, styles.mistakePill]}>
+        <Text style={styles.mistakes}>
+          {round.mistakes ? '❌' : '✅'} Mistakes:{' '}
+          <Text style={round.mistakes ? styles.bad : styles.gold}>
+            {round.mistakes}
+          </Text>
+        </Text>
+      </View>
+      <View style={[styles.pill, styles.tip]}>
+        <Text style={styles.tipText}>
+          {message || (
+            <>
+              ℹ️ Numbers show the runs of{' '}
+              <Text style={styles.gold}>filled squares</Text> in each line
+            </>
+          )}
+        </Text>
+      </View>
 
       <View style={[styles.puzzle, { width: puzzleW, marginLeft: -shift * 2 }]}>
         {/* Column clues: one shaded strip above each column, numbers top to bottom. */}
@@ -401,7 +398,6 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               style={[
                 styles.colClue,
                 { width: cell - 4 },
-                c % 2 === 1 && styles.clueStripAlt,
                 lineDone(round.cells, sol, colIdx(c)) && styles.clueDone,
               ]}
             >
@@ -411,7 +407,6 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                   style={[
                     styles.clueText,
                     {
-                      color: theme.text,
                       fontSize: font,
                       height: numH,
                       lineHeight: numH,
@@ -435,17 +430,13 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 style={[
                   styles.rowClue,
                   { height: cell - 4 },
-                  r % 2 === 1 && styles.clueStripAlt,
                   lineDone(round.cells, sol, rowIdx(r)) && styles.clueDone,
                 ]}
               >
                 {clue.map((n, k) => (
                   <Text
                     key={k}
-                    style={[
-                      styles.clueText,
-                      { color: theme.text, fontSize: font, width: numW },
-                    ]}
+                    style={[styles.clueText, { fontSize: font, width: numW }]}
                   >
                     {n}
                   </Text>
@@ -502,12 +493,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                     />
                   )}
                   {ch === 'x' && (
-                    <Text
-                      style={[
-                        styles.cross,
-                        { fontSize: cell * 0.5, color: theme.muted },
-                      ]}
-                    >
+                    <Text style={[styles.cross, { fontSize: cell * 0.5 }]}>
                       ✕
                     </Text>
                   )}
@@ -519,7 +505,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       <View style={styles.footer}>
-        <View style={[styles.modeSwitch, { backgroundColor: theme.button }]}>
+        <View style={[styles.pill, styles.modeSwitch]}>
           {[false, true].map(m => (
             <Pressable
               key={String(m)}
@@ -527,16 +513,10 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               accessibilityRole="button"
               accessibilityLabel={m ? 'Mark mode' : 'Fill mode'}
               accessibilityState={{ selected: markMode === m }}
-              style={[
-                styles.modeItem,
-                markMode === m && { backgroundColor: NAVY.gold },
-              ]}
+              style={[styles.modeItem, markMode === m && styles.modeOn]}
             >
               <Text
-                style={[
-                  styles.modeText,
-                  { color: markMode === m ? '#130a3a' : theme.text },
-                ]}
+                style={[styles.modeText, markMode === m && styles.modeTextOn]}
               >
                 {m ? '✕ Mark' : '■ Fill'}
               </Text>
@@ -544,20 +524,27 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
           ))}
         </View>
         <View style={styles.buttons}>
-          <HintButton
-            label={`Hint 🪙${HINT_COST}`}
-            accessibilityLabel="Hint"
-            theme={theme}
-            onPress={hint}
-            disabled={done}
-            small
-          />
-          <Button
+          {hints && (
+            <Action
+              row
+              icon="hint"
+              label={`Hint 🪙${HINT_COST}`}
+              name="Hint"
+              color="#8b3fe0"
+              edge="#d4a8ff"
+              onPress={hint}
+              disabled={done}
+            />
+          )}
+          <Action
+            row
+            icon="restart"
             label="Restart"
-            theme={theme}
+            name="Restart"
+            color="#1677e0"
+            edge="#8fd0ff"
             onPress={restart}
             disabled={round.cells === newRound(level).cells || done}
-            small
           />
         </View>
       </View>
@@ -612,6 +599,14 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
         </Popup>
       )}
 
+      {showCoins && (
+        <MoreCoins
+          theme={theme}
+          setProgress={setProgress}
+          onClose={() => setShowCoins(false)}
+        />
+      )}
+
       {asking && (
         <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
@@ -660,17 +655,56 @@ export default function Pixel({ progress, setProgress, onHome }) {
 
 const styles = skinned(
   StyleSheet.create({
-    mistakes: { fontSize: 18, fontWeight: '700', marginTop: 14 },
-    puzzle: { marginTop: 8 },
+    top: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      alignSelf: 'stretch',
+      paddingHorizontal: 12,
+      marginTop: 6,
+    },
+    pill: {
+      borderRadius: 22,
+      backgroundColor: 'rgba(8,45,110,0.92)',
+      borderWidth: 2,
+      borderColor: '#6fb8f0',
+    },
+    parPill: {
+      alignSelf: 'flex-start',
+      marginLeft: 20,
+      marginTop: 2,
+      paddingHorizontal: 14,
+      paddingVertical: 2,
+    },
+    parText: { color: '#ffffff', fontSize: 13, fontWeight: '800' },
+    mistakePill: { marginTop: 10, paddingHorizontal: 26, paddingVertical: 4 },
+    mistakes: { color: '#ffffff', fontSize: 19, fontWeight: '900' },
+    bad: { color: '#ff8a8a' },
+    tip: {
+      marginTop: 10,
+      maxWidth: '94%',
+      paddingHorizontal: 14,
+      paddingVertical: 5,
+    },
+    tipText: {
+      color: '#ffffff',
+      fontSize: 12,
+      fontWeight: '800',
+      textAlign: 'center',
+    },
+    puzzle: { marginTop: 14 },
     colClues: { flexDirection: 'row' },
     colClue: {
       marginHorizontal: 2,
       justifyContent: 'flex-end',
       alignItems: 'center',
       paddingBottom: 4,
-      borderTopLeftRadius: 8,
-      borderTopRightRadius: 8,
-      backgroundColor: 'rgba(0,0,0,0.3)',
+      borderTopLeftRadius: 10,
+      borderTopRightRadius: 10,
+      borderWidth: 2,
+      borderBottomWidth: 0,
+      borderColor: '#6fb8f0',
+      backgroundColor: 'rgba(8,60,135,0.94)',
     },
     row: { flexDirection: 'row' },
     rowClues: { paddingRight: 0 },
@@ -680,48 +714,63 @@ const styles = skinned(
       justifyContent: 'flex-end',
       alignItems: 'center',
       paddingRight: 4,
-      borderTopLeftRadius: 8,
-      borderBottomLeftRadius: 8,
-      backgroundColor: 'rgba(0,0,0,0.3)',
+      borderTopLeftRadius: 10,
+      borderBottomLeftRadius: 10,
+      borderWidth: 2,
+      borderRightWidth: 0,
+      borderColor: '#6fb8f0',
+      backgroundColor: 'rgba(8,60,135,0.94)',
     },
-    clueStripAlt: { backgroundColor: 'rgba(0,0,0,0.45)' },
-    clueDone: { opacity: 0.3 },
+    clueDone: { opacity: 0.35 },
     clueText: {
-      fontWeight: '800',
+      color: '#ffffff',
+      fontWeight: '900',
       textAlign: 'center',
       fontVariant: ['tabular-nums'],
     },
     grid: {
-      backgroundColor: 'rgba(0,0,0,0.5)',
+      backgroundColor: 'rgba(6,45,105,0.9)',
       borderWidth: BORDER,
-      borderColor: 'rgba(255,255,255,0.55)',
+      borderColor: '#ffd23f',
+      borderRadius: 8,
+      elevation: 6,
     },
     square: {
       position: 'absolute',
-      borderColor: 'rgba(255,255,255,0.35)',
+      borderColor: 'rgba(140,210,255,0.7)',
       alignItems: 'center',
       justifyContent: 'center',
     },
     filled: {
       position: 'absolute',
-      top: 1.5,
-      left: 1.5,
-      right: 1.5,
-      bottom: 1.5,
-      borderRadius: 3,
+      top: 2,
+      left: 2,
+      right: 2,
+      bottom: 2,
+      borderRadius: 6,
+      borderWidth: 2,
+      borderColor: '#fff0a8',
     },
-    cross: { fontWeight: '700' },
+    cross: { color: '#cfe8ff', fontWeight: '700' },
     picCell: { position: 'absolute' },
     footer: {
       marginTop: 'auto',
       marginBottom: 20,
       alignItems: 'center',
+      alignSelf: 'stretch',
       gap: 12,
     },
-    modeSwitch: { flexDirection: 'row', borderRadius: 14, padding: 4 },
-    modeItem: { paddingVertical: 9, paddingHorizontal: 22, borderRadius: 11 },
-    modeText: { fontSize: 16, fontWeight: '800' },
-    buttons: { flexDirection: 'row', gap: 10 },
+    modeSwitch: { flexDirection: 'row', padding: 3 },
+    modeItem: { paddingVertical: 8, paddingHorizontal: 30, borderRadius: 18 },
+    modeOn: { backgroundColor: '#ffc61a' },
+    modeText: { color: '#ffffff', fontSize: 17, fontWeight: '900' },
+    modeTextOn: { color: '#0b2a66' },
+    buttons: {
+      flexDirection: 'row',
+      gap: 12,
+      alignSelf: 'stretch',
+      paddingHorizontal: 40,
+    },
     exSquare: {
       width: SQ,
       height: SQ,

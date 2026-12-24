@@ -1,7 +1,15 @@
 // The app: loads the player's progress, saves every change, and shows the
 // home screen or one of the games. Coins, settings and themes are shared.
 import React, { useEffect, useState } from 'react';
-import { BackHandler, View } from 'react-native';
+import { AppState, BackHandler, View } from 'react-native';
+import {
+  SafeAreaInsetsContext,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
+import { HomeBanner } from './ads';
+import { AD_STRIP, AdSpace } from './screen';
+import { NAVY } from './premium';
+import { allowReminders, syncReminders } from './reminders';
 import { loadProgress, saveProgress } from './storage';
 import { setFeedbackOptions } from './feedback';
 import { START_COINS } from './coins';
@@ -19,10 +27,11 @@ import Sudoku from './sudoku/Sudoku';
 import Crossword from './crossword/Crossword';
 import WordSearch from './wordsearch/WordSearch';
 import TimeTwin from './timetwin/TimeTwin';
-import Seesaw from './seesaw/Seesaw';
+import Scale from './scale/Scale';
 import Space from './space/Space';
-import Dressup from './dressup/Dressup';
+import GhostMaze from './ghostmaze/GhostMaze';
 import Pop from './pop/Pop';
+import Dressup from './dressup/Dressup';
 import Dots from './dots/Dots';
 import Snake from './snake/Snake';
 import Memory from './memory/Memory';
@@ -37,7 +46,7 @@ const NEW_PLAYER = {
   board: null,
   stars: {},
   unlocked: 1,
-  settings: { sound: true, vibration: true, hints: true },
+  settings: { sound: true, vibration: true, hints: true, reminders: true },
   coins: START_COINS,
   daily: { streak: 0, best: 0, lastWonDate: null, board: null, stars: 0 },
   blockfit: {
@@ -54,8 +63,9 @@ const NEW_PLAYER = {
   crossword: { levels: { stars: {}, unlocked: 1 }, round: null },
   wordsearch: { levels: { stars: {}, unlocked: 1 }, round: null },
   timetwin: { levels: { stars: {}, unlocked: 1 }, round: null },
-  seesaw: { levels: { stars: {}, unlocked: 1 }, round: null },
+  scale: { levels: { stars: {}, unlocked: 1 }, round: null },
   space: { levels: { stars: {}, unlocked: 1 } },
+  ghostmaze: { levels: { stars: {}, unlocked: 1 } },
   dressup: { levels: { stars: {}, unlocked: 1 }, gender: 'girl' },
   pop: { levels: { stars: {}, unlocked: 1 } },
   snake: { levels: { stars: {}, unlocked: 1 } },
@@ -72,14 +82,16 @@ const NEW_PLAYER = {
     vsCpu: { easy: [0, 0, 0], medium: [0, 0, 0], hard: [0, 0, 0] },
   },
   rulesSeen: [], // games whose How to play popup was closed
+  askedReminders: false, // Android's notification question has been asked
 };
 
 export default function Main() {
   // null while progress loads from the phone.
   const [progress, setProgress] = useState(null);
-  const [screen, setScreen] = useState('home'); // 'home', 'colorsort', 'blockfit', 'tileslide', 'merge', 'pixel', 'sudoku', 'crossword', 'wordsearch', 'timetwin', 'seesaw', 'space', 'dressup', 'pop', 'dots', 'snake', 'memory', 'bubble' or 'ludo'
+  const [screen, setScreen] = useState('home'); // 'home', 'colorsort', 'blockfit', 'tileslide', 'merge', 'pixel', 'sudoku', 'crossword', 'wordsearch', 'timetwin', 'scale', 'space', 'ghostmaze', 'dressup', 'pop', 'dots', 'snake', 'memory', 'bubble' or 'ludo'
 
   const [tab, setTab] = useState('home'); // the tab open on the home screen
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     loadProgress().then(saved => setProgress(saved || NEW_PLAYER));
@@ -94,6 +106,35 @@ export default function Main() {
   useEffect(() => {
     if (progress) setFeedbackOptions(progress.settings);
   }, [progress]);
+
+  // Reminders are planned again when the daily puzzle or the switch changes,
+  // and each time the app comes back to the front.
+  const reminders = !!progress && progress.settings.reminders !== false;
+  const daily = progress?.daily;
+  useEffect(() => {
+    if (!daily) return undefined;
+    syncReminders(reminders, daily);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') syncReminders(reminders, daily);
+    });
+    return () => sub.remove();
+  }, [reminders, daily]);
+
+  // Reminders are on to start with, so ask for permission once. A "no" turns
+  // the switch in Settings off too.
+  const ask = reminders && progress.askedReminders === false;
+  useEffect(() => {
+    if (!ask) return;
+    setProgress(p => ({ ...p, askedReminders: true }));
+    allowReminders().then(ok => {
+      if (!ok) {
+        setProgress(p => ({
+          ...p,
+          settings: { ...p.settings, reminders: false },
+        }));
+      }
+    });
+  }, [ask]);
 
   // Android's back button goes from a game to the home screen.
   useEffect(() => {
@@ -188,13 +229,21 @@ export default function Main() {
           onHome={goHome}
         />
       );
-    if (screen === 'seesaw')
+    if (screen === 'scale')
       return (
-        <Seesaw progress={progress} setProgress={setProgress} onHome={goHome} />
+        <Scale progress={progress} setProgress={setProgress} onHome={goHome} />
       );
     if (screen === 'space')
       return (
         <Space progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'ghostmaze')
+      return (
+        <GhostMaze
+          progress={progress}
+          setProgress={setProgress}
+          onHome={goHome}
+        />
       );
     if (screen === 'ludo')
       return (
@@ -240,7 +289,29 @@ export default function Main() {
   };
   return (
     <HintsContext.Provider value={progress.settings.hints !== false}>
-      {screenNow()}
+      {screen === 'home' || screen === 'turbo' ? (
+        screenNow()
+      ) : (
+        // Every game page has a banner in its own strip underneath, so it
+        // never covers the game. The strip is kept even before an ad loads,
+        // so nothing jumps under the player's finger.
+        <View style={{ flex: 1, backgroundColor: NAVY.deep }}>
+          <AdSpace.Provider value={AD_STRIP + insets.bottom}>
+            <SafeAreaInsetsContext.Provider value={{ ...insets, bottom: 0 }}>
+              <View style={{ flex: 1, overflow: 'hidden' }}>{screenNow()}</View>
+            </SafeAreaInsetsContext.Provider>
+          </AdSpace.Provider>
+          <View
+            style={{
+              height: AD_STRIP + insets.bottom,
+              paddingBottom: insets.bottom,
+              justifyContent: 'center',
+            }}
+          >
+            <HomeBanner />
+          </View>
+        </View>
+      )}
     </HintsContext.Provider>
   );
 }

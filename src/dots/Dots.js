@@ -1,29 +1,24 @@
-// Dots and Boxes for two players on one phone: take turns drawing lines;
+// Dots and Boxes for 2 or 3 players on one phone: take turns drawing lines;
 // close a box to win it and go again. Most boxes wins.
 import React, { useEffect, useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StatusBar,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
+import { useScreenSize } from '../screen';
+import Svg, { Path } from 'react-native-svg';
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { HowToPlay, usePlaying, useQuitAsk } from '../GameMenu';
-import {
-  Background,
-  Button,
-  CoinPill,
-  Confetti,
-  THEMES,
-  shared,
-  Popup,
-  QuitPopup,
-} from '../ui';
+import { Background, Confetti, THEMES, shared, Popup, QuitPopup } from '../ui';
 import { SettingsPanel } from '../SettingsPage';
+import { CoinsPlus, GameSign, MoreCoins, RoundButton } from '../GameTop';
+import Title from './Title';
 import {
   CPU_LEVELS,
   SIZES,
@@ -31,14 +26,24 @@ import {
   draw,
   isOver,
   newGame,
+  playersOf,
   score,
   winner,
 } from './logic';
-import { NAVY } from '../premium';
 import { skinned } from '../skin';
 
-export const PLAYER_COLORS = { 1: '#ff5c7a', 2: '#4fc3f7' };
-const NAMES = { 1: 'Player 1', 2: 'Player 2' };
+export const PLAYER_COLORS = { 1: '#ff5c7a', 2: '#4fc3f7', 3: '#5fd36b' };
+const NAMES = { 1: 'Player 1', 2: 'Player 2', 3: 'Player 3' };
+const KIDS = [
+  require('../art/ludo/kidRed0.png'),
+  require('../art/ludo/kidBlue0.png'),
+  require('../art/ludo/kidGreen0.png'),
+];
+const MODES = [
+  ['2p', '2 players', 2],
+  ['3p', '3 players', 3],
+  ['cpu', 'vs Computer', 1],
+];
 const CPU_NAMES = { 1: 'You', 2: 'Computer' };
 const nameOf = (game, p) => (game.cpu ? CPU_NAMES : NAMES)[p];
 const CPU_DELAY = 650; // ms the computer waits before each line
@@ -46,7 +51,7 @@ const CPU_DELAY = 650; // ms the computer waits before each line
 const rules = [
   [
     '👫',
-    'Two players share one phone and take turns, or play against the computer 🤖.',
+    'Two or three players share one phone and take turns, or play against the computer 🤖.',
   ],
   ['✏️', 'On your turn, tap between two dots to draw a line.'],
   ['🟥', 'Draw the 4th side of a box and it is yours: it gets your color.'],
@@ -63,7 +68,7 @@ function Board({ game, size, onDraw, disabled }) {
   const { n } = game;
   const pad = 14;
   const s = (size - pad * 2) / n;
-  const dot = 12;
+  const dot = 16;
   const thick = 6;
   const P = k => pad + k * s;
   const isLast = (kind, r, c) =>
@@ -189,42 +194,41 @@ function Board({ game, size, onDraw, disabled }) {
   );
 }
 
-// The two players' scores; the one whose turn it is stands out.
-function Scores({ game, theme }) {
+// Each player's score; the one whose turn it is stands out.
+function Scores({ game }) {
   const sc = score(game);
   const over = isOver(game);
   return (
     <View style={styles.scores}>
-      {[1, 2].map(p => {
+      {sc.map((boxes, i) => {
+        const p = i + 1;
         const on = !over && game.turn === p;
         return (
           <View
             key={p}
-            accessibilityLabel={`${nameOf(game, p)}: ${sc[p - 1]} boxes${
+            accessibilityLabel={`${nameOf(game, p)}: ${boxes} boxes${
               on ? ', your turn' : ''
             }`}
             style={[
+              styles.pill,
               styles.scoreCard,
-              {
-                backgroundColor: theme.button,
-                borderColor: on ? PLAYER_COLORS[p] : 'transparent',
-              },
+              on && { borderColor: PLAYER_COLORS[p], borderWidth: 4 },
             ]}
           >
-            <View
-              style={[styles.scoreDot, { backgroundColor: PLAYER_COLORS[p] }]}
-            />
-            <Text style={[styles.scoreName, { color: theme.text }]}>
-              {nameOf(game, p)}
-            </Text>
-            <Text style={[styles.scoreNum, { color: PLAYER_COLORS[p] }]}>
-              {sc[p - 1]}
-            </Text>
-            <Text
-              style={[styles.turn, { color: theme.text, opacity: on ? 1 : 0 }]}
-            >
-              {game.cpu && p === 2 ? 'Thinking…' : 'Your turn'}
-            </Text>
+            <View style={styles.scoreHead}>
+              <View
+                style={[styles.scoreDot, { backgroundColor: PLAYER_COLORS[p] }]}
+              />
+              <Text numberOfLines={1} style={styles.scoreName}>
+                {nameOf(game, p)}
+              </Text>
+            </View>
+            <Text style={styles.scoreNum}>{boxes}</Text>
+            <View style={[styles.turnTag, !on && styles.hidden]}>
+              <Text numberOfLines={1} style={styles.turn}>
+                {game.cpu && p === 2 ? 'Thinking…' : 'Your turn'}
+              </Text>
+            </View>
           </View>
         );
       })}
@@ -233,7 +237,7 @@ function Scores({ game, theme }) {
 }
 
 function Match({ progress, setProgress, onMenu }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const [game, setGameState] = useState(
@@ -242,6 +246,7 @@ function Match({ progress, setProgress, onMenu }) {
       newGame(
         progress.dots.size,
         progress.dots.mode === 'cpu' ? progress.dots.level ?? 'easy' : null,
+        progress.dots.mode === '3p' ? 3 : 2,
       ),
   );
   const [message, setMessage] = useState('');
@@ -314,7 +319,7 @@ function Match({ progress, setProgress, onMenu }) {
   const again = () => {
     setShowEnd(false);
     setMessage('');
-    setGame(newGame(game.n, game.cpu));
+    setGame(newGame(game.n, game.cpu, playersOf(game)));
   };
 
   // The computer plays its lines one at a time, with a short wait.
@@ -331,9 +336,10 @@ function Match({ progress, setProgress, onMenu }) {
   const boardSize = Math.min(
     width - 32,
     400,
-    height - insets.top - insets.bottom - 330,
+    height - insets.top - insets.bottom - 390,
   );
   const sizeName = SIZES.find(x => x.n === game.n)?.name;
+  const level = CPU_LEVELS.find(l => l.key === game.cpu)?.name;
 
   return (
     <View
@@ -348,75 +354,65 @@ function Match({ progress, setProgress, onMenu }) {
         backgroundColor="transparent"
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
-      <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={ask}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Dots & Boxes
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            {game.cpu
-              ? `vs Computer (${
-                  CPU_LEVELS.find(l => l.key === game.cpu)?.name
-                })`
-              : '2 players'}{' '}
-            · {sizeName} board
-          </Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={() => setShowSettings(true)}
-            small
+      <View style={styles.top}>
+        <RoundButton back icon="back" label="Back" onPress={ask} />
+        <GameSign
+          title={
+            <>
+              DOTS & <Text style={styles.gold}>BOXES</Text>
+            </>
+          }
+        />
+        <RoundButton
+          icon="settings"
+          label="Settings"
+          onPress={() => setShowSettings(true)}
+        />
+      </View>
+      <View style={[styles.pill, styles.info]}>
+        <Text style={styles.infoText}>
+          {game.cpu ? `vs Computer (${level})` : `${playersOf(game)} players`} ·{' '}
+          {sizeName} board ({game.n}×{game.n})
+        </Text>
+      </View>
+
+      <Scores game={game} />
+      <View style={[styles.pill, styles.tip]}>
+        <Text
+          style={[
+            styles.tipText,
+            win === null && { color: PLAYER_COLORS[game.turn] },
+          ]}
+        >
+          {message ||
+            (win === null
+              ? cpuTurn
+                ? 'The computer is thinking…'
+                : `${nameOf(game, game.turn)}: tap between two dots`
+              : 'Game over')}
+        </Text>
+      </View>
+
+      <View style={styles.boardWrap}>
+        <View style={styles.frame}>
+          <Board
+            game={game}
+            size={boardSize}
+            onDraw={onDraw}
+            disabled={win !== null || cpuTurn}
           />
         </View>
       </View>
 
-      <Scores game={game} theme={theme} />
-      <Text
-        style={[
-          shared.message,
-          { color: game.turn && !win ? PLAYER_COLORS[game.turn] : theme.muted },
-        ]}
+      <Pressable
+        onPress={again}
+        disabled={cpuTurn}
+        accessibilityRole="button"
+        accessibilityLabel="New game"
+        style={[styles.gameButton, styles.newGame, cpuTurn && styles.off]}
       >
-        {message ||
-          (win === null
-            ? cpuTurn
-              ? 'The computer is thinking…'
-              : `${nameOf(game, game.turn)}: tap between two dots`
-            : '')}
-      </Text>
-
-      <View style={styles.boardWrap}>
-        <Board
-          game={game}
-          size={boardSize}
-          onDraw={onDraw}
-          disabled={win !== null || cpuTurn}
-        />
-      </View>
-
-      <View style={styles.footer}>
-        <Button
-          label="New game"
-          theme={theme}
-          onPress={again}
-          disabled={cpuTurn}
-          small
-        />
-      </View>
+        <Text style={styles.newGameText}>↻ New Game</Text>
+      </Pressable>
 
       {showEnd && win !== null && (
         <Popup>
@@ -441,7 +437,7 @@ function Match({ progress, setProgress, onMenu }) {
                 : "It's a draw!"}
             </Text>
             <Text style={[styles.final, { color: theme.text }]}>
-              {score(game)[0]} – {score(game)[1]}
+              {score(game).join(' – ')}
             </Text>
             {game.cpu && win === 1 && (
               <Text style={[shared.coinsWon, styles.gold]}>+{cpuCoins} 🪙</Text>
@@ -451,7 +447,9 @@ function Match({ progress, setProgress, onMenu }) {
                 ? `vs Computer: won ${
                     progress.dots.vsCpu?.[game.cpu]?.[0] ?? 0
                   } · lost ${progress.dots.vsCpu?.[game.cpu]?.[1] ?? 0}`
-                : `Games won: ${NAMES[1]} ${progress.dots.wins[0]} · ${NAMES[2]} ${progress.dots.wins[1]}`}
+                : `Games won: ${score(game)
+                    .map((_, i) => `${NAMES[i + 1]} ${progress.dots.wins[i]}`)
+                    .join(' · ')}`}
             </Text>
             <View style={shared.winButtons}>
               <Pressable
@@ -494,29 +492,30 @@ function Match({ progress, setProgress, onMenu }) {
   );
 }
 
-// The menu: rules, board size, games won, and Play.
+// The menu: who plays, the board size, and Start game.
 function Menu({ progress, setProgress, onHome, onPlay }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const [showSettings, setShowSettings] = useState(false);
+  const [showCoins, setShowCoins] = useState(false);
   // Defaults cover progress saved before the computer player existed.
-  const {
-    size,
-    game,
-    wins,
-    draws,
-    mode = '2p',
-    level = 'easy',
-    vsCpu = {},
-  } = progress.dots;
+  const { size, game, mode = '2p', level = 'easy' } = progress.dots;
   const setDots = change =>
     setProgress(p => ({ ...p, dots: { ...p.dots, ...change } }));
 
-  const start = n => {
-    setDots({ size: n, game: null });
+  const start = () => {
+    setDots({ game: null });
     onPlay();
   };
+
+  const heading = label => (
+    <View style={styles.heading}>
+      <View style={styles.rule} />
+      <Text style={styles.section}>{label}</Text>
+      <View style={styles.rule} />
+    </View>
+  );
 
   return (
     <View
@@ -531,38 +530,23 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
         backgroundColor="transparent"
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
-      <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={onHome}
-            accessibilityRole="button"
-            accessibilityLabel="Home"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Dots & Boxes
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            2 players, or play the computer
-          </Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <CoinPill coins={progress.coins} theme={theme} />
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={() => setShowSettings(true)}
-            small
-          />
-        </View>
+      <View style={styles.top}>
+        <RoundButton back icon="back" label="Home" onPress={onHome} />
+        <GameSign title="PixiPlay" />
+        <CoinsPlus coins={progress.coins} onPlus={() => setShowCoins(true)} />
+        <RoundButton
+          icon="settings"
+          label="Settings"
+          onPress={() => setShowSettings(true)}
+        />
       </View>
-      <ScrollView style={styles.menuScroll}>
+      <ScrollView
+        style={styles.menuScroll}
+        contentContainerStyle={styles.menuContent}
+      >
+        <View style={styles.titleWrap} accessibilityLabel="Dots & Boxes">
+          <Title width={Math.min(width - 24, 400)} />
+        </View>
         <HowToPlay
           gameKey="dots"
           title="Dots & Boxes"
@@ -576,40 +560,44 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
             onPress={onPlay}
             accessibilityRole="button"
             accessibilityLabel="Continue game"
-            style={[styles.bigButton, { backgroundColor: NAVY.gold }]}
+            style={[styles.gameButton, styles.resume]}
           >
-            <Text style={[styles.bigText, styles.darkText]}>Continue game</Text>
-            <Text style={[styles.bigSub, styles.darkText]}>
-              {game.cpu ? 'vs Computer' : '2 players'} · {score(game)[0]} –{' '}
-              {score(game)[1]}
-            </Text>
+            <View style={styles.resumeWords}>
+              <Text style={styles.resumeText}>Continue Game</Text>
+              <Text style={styles.resumeSub}>
+                {game.cpu ? 'vs Computer' : `${playersOf(game)} players`} ·{' '}
+                {score(game).join(' – ')}
+              </Text>
+            </View>
+            <View style={styles.playDot}>
+              <Svg width={20} height={20} viewBox="0 0 24 24">
+                <Path d="M7 4 L20 12 L7 20 Z" fill="#ffffff" />
+              </Svg>
+            </View>
           </Pressable>
         )}
 
-        <Text style={[styles.section, { color: theme.text }]}>Who plays?</Text>
+        {heading('Who plays?')}
         <View style={styles.choiceRow}>
-          {[
-            ['2p', '2 players'],
-            ['cpu', 'vs Computer'],
-          ].map(([key, label]) => (
+          {MODES.map(([key, label, kids]) => (
             <Pressable
               key={key}
               onPress={() => setDots({ mode: key })}
               accessibilityRole="button"
               accessibilityLabel={label}
               accessibilityState={{ selected: mode === key }}
-              style={[
-                styles.choice,
-                {
-                  backgroundColor: mode === key ? NAVY.gold : theme.button,
-                },
-              ]}
+              style={[styles.choice, mode === key && styles.picked]}
             >
+              <View style={styles.kids}>
+                {KIDS.slice(0, kids).map((art, i) => (
+                  <Image key={i} source={art} style={styles.kid} />
+                ))}
+                {key === 'cpu' && <Text style={styles.robot}>🤖</Text>}
+              </View>
               <Text
-                style={[
-                  styles.choiceText,
-                  { color: mode === key ? '#130a3a' : theme.text },
-                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={[styles.choiceText, mode === key && styles.pickedText]}
               >
                 {label}
               </Text>
@@ -625,19 +613,19 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
                 accessibilityRole="button"
                 accessibilityLabel={l.name}
                 accessibilityState={{ selected: level === l.key }}
-                style={[
-                  styles.choice,
-                  styles.levelChoice,
-                  {
-                    backgroundColor: theme.button,
-                    borderColor: level === l.key ? NAVY.gold : 'transparent',
-                  },
-                ]}
+                style={[styles.choice, level === l.key && styles.picked]}
               >
-                <Text style={[styles.choiceText, { color: theme.text }]}>
+                <Text
+                  style={[
+                    styles.choiceText,
+                    level === l.key && styles.pickedText,
+                  ]}
+                >
                   {l.name}
                 </Text>
-                <Text style={[styles.sizeSub, { color: theme.muted }]}>
+                <Text
+                  style={[styles.sizeSub, level === l.key && styles.pickedText]}
+                >
                   win +{l.coins} 🪙
                 </Text>
               </Pressable>
@@ -645,86 +633,63 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
           </View>
         )}
 
-        <Text style={[styles.section, { color: theme.text }]}>
-          New game: pick a board
-        </Text>
-        <View style={styles.sizes}>
+        {heading('Pick a board size')}
+        <View style={styles.choiceRow}>
           {SIZES.map(x => (
             <Pressable
               key={x.n}
-              onPress={() => start(x.n)}
+              onPress={() => setDots({ size: x.n })}
               accessibilityRole="button"
               accessibilityLabel={`${x.name} board`}
-              style={[
-                styles.sizeCard,
-                {
-                  backgroundColor: theme.button,
-                  borderColor: x.n === size ? NAVY.gold : 'transparent',
-                },
-              ]}
+              accessibilityState={{ selected: x.n === size }}
+              style={[styles.choice, x.n === size && styles.sizePicked]}
             >
               <View style={styles.miniGrid}>
+                {Array.from({ length: x.n + 1 }, (_, k) => (
+                  <React.Fragment key={k}>
+                    <View
+                      style={[styles.miniAcross, { top: k * (48 / x.n) }]}
+                    />
+                    <View style={[styles.miniDown, { left: k * (48 / x.n) }]} />
+                  </React.Fragment>
+                ))}
                 {Array.from({ length: (x.n + 1) * (x.n + 1) }, (_, k) => (
                   <View
-                    key={k}
+                    key={`d${k}`}
                     style={[
                       styles.miniDot,
                       {
-                        left: (k % (x.n + 1)) * (44 / x.n),
-                        top: Math.floor(k / (x.n + 1)) * (44 / x.n),
+                        left: (k % (x.n + 1)) * (48 / x.n) - 3,
+                        top: Math.floor(k / (x.n + 1)) * (48 / x.n) - 3,
                       },
                     ]}
                   />
                 ))}
               </View>
-              <Text style={[styles.sizeName, { color: theme.text }]}>
-                {x.name}
-              </Text>
-              <Text style={[styles.sizeSub, { color: theme.muted }]}>
-                {x.n}×{x.n} boxes
+              <Text style={styles.choiceText}>
+                {x.n} × {x.n}
               </Text>
             </Pressable>
           ))}
         </View>
 
-        <Text style={[styles.section, { color: theme.text }]}>
-          {mode === 'cpu' ? 'Against the computer' : 'Games won'}
-        </Text>
-        {mode === 'cpu' ? (
-          <View style={[styles.tally, { backgroundColor: theme.button }]}>
-            {CPU_LEVELS.map(l => {
-              const [won, lost, drew] = vsCpu[l.key] ?? [0, 0, 0];
-              return (
-                <Text
-                  key={l.key}
-                  style={[styles.tallyText, { color: theme.text }]}
-                >
-                  {l.name}: won {won} · lost {lost} · draws {drew}
-                </Text>
-              );
-            })}
-          </View>
-        ) : (
-          <View style={[styles.tally, { backgroundColor: theme.button }]}>
-            {[1, 2].map(p => (
-              <View key={p} style={styles.tallyItem}>
-                <View
-                  style={[
-                    styles.scoreDot,
-                    { backgroundColor: PLAYER_COLORS[p] },
-                  ]}
-                />
-                <Text style={[styles.tallyText, { color: theme.text }]}>
-                  {NAMES[p]}: {wins[p - 1]}
-                </Text>
-              </View>
-            ))}
-            <Text style={[styles.tallyText, { color: theme.muted }]}>
-              Draws: {draws}
-            </Text>
-          </View>
-        )}
+        <Pressable
+          onPress={start}
+          accessibilityRole="button"
+          accessibilityLabel="Start game"
+          style={[styles.gameButton, styles.startButton]}
+        >
+          <Text style={styles.startText}>▶ Start Game</Text>
+        </Pressable>
       </ScrollView>
+
+      {showCoins && (
+        <MoreCoins
+          theme={theme}
+          setProgress={setProgress}
+          onClose={() => setShowCoins(false)}
+        />
+      )}
       {showSettings && (
         <SettingsPanel
           progress={progress}
@@ -760,71 +725,182 @@ export default function Dots({ progress, setProgress, onHome }) {
 
 const styles = skinned(
   StyleSheet.create({
+    top: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      alignSelf: 'stretch',
+      paddingHorizontal: 12,
+      marginTop: 6,
+    },
+    pill: {
+      borderRadius: 20,
+      backgroundColor: 'rgba(8,45,110,0.92)',
+      borderWidth: 2,
+      borderColor: '#6fb8f0',
+    },
+    gold: { color: '#ffd23f' },
+    info: { paddingHorizontal: 16, paddingVertical: 2, marginTop: 4 },
+    infoText: { color: '#ffffff', fontSize: 13, fontWeight: '900' },
     scores: {
       flexDirection: 'row',
-      gap: 12,
-      marginTop: 14,
+      gap: 10,
+      marginTop: 10,
       width: '100%',
       maxWidth: 420,
-      paddingHorizontal: 20,
+      paddingHorizontal: 16,
     },
-    scoreCard: {
-      flex: 1,
-      borderRadius: 16,
-      borderWidth: 3,
-      paddingVertical: 8,
-      alignItems: 'center',
-    },
+    scoreCard: { flex: 1, paddingVertical: 4, alignItems: 'center' },
+    scoreHead: { flexDirection: 'row', alignItems: 'center', gap: 5 },
     scoreDot: { width: 14, height: 14, borderRadius: 7 },
-    scoreName: { fontSize: 15, fontWeight: '800', marginTop: 2 },
-    scoreNum: { fontSize: 30, fontWeight: '900' },
-    turn: { fontSize: 13, fontWeight: '700' },
+    scoreName: { color: '#ffffff', fontSize: 14, fontWeight: '900' },
+    scoreNum: { color: '#ffd23f', fontSize: 30, fontWeight: '900' },
+    turnTag: {
+      paddingHorizontal: 12,
+      borderRadius: 12,
+      backgroundColor: '#ffc61a',
+    },
+    turn: { color: '#0b2a66', fontSize: 13, fontWeight: '900' },
+    hidden: { opacity: 0 },
+    tip: {
+      marginTop: 10,
+      maxWidth: '94%',
+      paddingHorizontal: 14,
+      paddingVertical: 5,
+    },
+    tipText: {
+      color: '#ffffff',
+      fontSize: 14,
+      fontWeight: '900',
+      textAlign: 'center',
+    },
     boardWrap: { flex: 1, justifyContent: 'center' },
+    frame: {
+      borderRadius: 20,
+      borderWidth: 3,
+      borderColor: '#7fd8ff',
+      backgroundColor: 'rgba(6,45,105,0.85)',
+      elevation: 6,
+    },
     touch: {
       position: 'absolute',
       alignItems: 'center',
       justifyContent: 'center',
     },
     line: { borderRadius: 3 },
-    emptyLine: { backgroundColor: 'rgba(255,255,255,0.13)' },
-    dot: { position: 'absolute', borderRadius: 6, backgroundColor: '#ffffff' },
+    emptyLine: { backgroundColor: 'rgba(130,200,255,0.4)' },
+    dot: {
+      position: 'absolute',
+      borderRadius: 8,
+      backgroundColor: '#ffffff',
+      elevation: 3,
+    },
     box: {
       position: 'absolute',
       borderRadius: 8,
-      opacity: 0.75,
+      opacity: 0.8,
       alignItems: 'center',
       justifyContent: 'center',
     },
     boxText: { color: '#fff', fontWeight: '900' },
-    footer: { marginBottom: 18 },
+    gameButton: {
+      borderRadius: 30,
+      borderWidth: 2,
+      borderBottomWidth: 6,
+      alignItems: 'center',
+      elevation: 4,
+    },
+    off: { opacity: 0.55 },
+    newGame: {
+      paddingHorizontal: 40,
+      paddingVertical: 9,
+      marginBottom: 16,
+      backgroundColor: '#ffc61a',
+      borderColor: '#ffe58a',
+    },
+    newGameText: { color: '#0b2a66', fontSize: 20, fontWeight: '900' },
     final: { fontSize: 40, fontWeight: '900' },
     darkText: { color: '#130a3a' },
-    menuScroll: { width: '100%', maxWidth: 420, marginTop: 20 },
-    bigButton: {
-      marginHorizontal: 20,
-      marginBottom: 8,
-      borderRadius: 16,
-      paddingVertical: 14,
+    menuScroll: { width: '100%', maxWidth: 420 },
+    menuContent: { paddingBottom: 20 },
+    titleWrap: { alignItems: 'center', marginTop: 6, marginBottom: 4 },
+    resume: {
+      flexDirection: 'row',
+      marginHorizontal: 24,
+      marginTop: 10,
+      paddingVertical: 8,
+      paddingHorizontal: 16,
+      backgroundColor: '#ffc61a',
+      borderColor: '#ffe58a',
+    },
+    resumeWords: { flex: 1, alignItems: 'center' },
+    resumeText: { color: '#0b2a66', fontSize: 20, fontWeight: '900' },
+    resumeSub: { color: '#0b2a66', fontSize: 13, fontWeight: '800' },
+    playDot: {
+      width: 42,
+      height: 42,
+      borderRadius: 21,
       alignItems: 'center',
-    },
-    bigText: { fontSize: 18, fontWeight: '800' },
-    bigSub: { fontSize: 13, marginTop: 2 },
-    section: {
-      fontSize: 18,
-      fontWeight: '800',
-      marginTop: 12,
-      marginBottom: 10,
-      marginHorizontal: 20,
-    },
-    sizes: { flexDirection: 'row', gap: 10, paddingHorizontal: 20 },
-    sizeCard: {
-      flex: 1,
-      borderRadius: 16,
+      justifyContent: 'center',
+      backgroundColor: '#1677e0',
       borderWidth: 3,
-      paddingVertical: 14,
-      alignItems: 'center',
+      borderColor: '#ffffff',
     },
-    miniGrid: { width: 50, height: 50, marginBottom: 8, marginLeft: 6 },
+    heading: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginTop: 14,
+      marginBottom: 8,
+      paddingHorizontal: 20,
+    },
+    rule: { flex: 1, height: 2, backgroundColor: '#7fd8ff' },
+    section: {
+      color: '#ffffff',
+      fontSize: 19,
+      fontWeight: '900',
+      textShadowColor: 'rgba(5,30,80,0.8)',
+      textShadowOffset: { width: 0, height: 2 },
+      textShadowRadius: 3,
+    },
+    choiceRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16 },
+    levelRow: { marginTop: 10 },
+    choice: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: 8,
+      paddingHorizontal: 4,
+      borderRadius: 18,
+      borderWidth: 3,
+      borderColor: '#5fb4f5',
+      backgroundColor: 'rgba(10,80,175,0.94)',
+    },
+    picked: { backgroundColor: '#ffc61a', borderColor: '#fff0a8' },
+    sizePicked: { borderColor: '#ffd23f', borderWidth: 4 },
+    kids: { flexDirection: 'row', alignItems: 'flex-end', height: 52 },
+    kid: { width: 32, height: 52, resizeMode: 'contain' },
+    robot: { fontSize: 30 },
+    choiceText: { color: '#ffffff', fontSize: 15, fontWeight: '900' },
+    pickedText: { color: '#0b2a66' },
+    sizeSub: { color: '#ffffff', fontSize: 12, fontWeight: '800' },
+    miniGrid: { width: 48, height: 48, marginTop: 6, marginBottom: 8 },
+    miniAcross: {
+      position: 'absolute',
+      left: 0,
+      width: 48,
+      height: 2,
+      marginTop: -1,
+      backgroundColor: '#6fd0ff',
+    },
+    miniDown: {
+      position: 'absolute',
+      top: 0,
+      height: 48,
+      width: 2,
+      marginLeft: -1,
+      backgroundColor: '#6fd0ff',
+    },
     miniDot: {
       position: 'absolute',
       width: 6,
@@ -832,21 +908,13 @@ const styles = skinned(
       borderRadius: 3,
       backgroundColor: '#fff',
     },
-    sizeName: { fontSize: 16, fontWeight: '800' },
-    sizeSub: { fontSize: 12, marginTop: 2 },
-    choiceRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20 },
-    levelRow: { marginTop: 10 },
-    choice: {
-      flex: 1,
-      borderRadius: 14,
-      paddingVertical: 12,
-      alignItems: 'center',
+    startButton: {
+      marginHorizontal: 40,
+      marginTop: 18,
+      paddingVertical: 11,
+      backgroundColor: '#3cbc25',
+      borderColor: '#a8f08a',
     },
-    levelChoice: { borderWidth: 3, paddingVertical: 8 },
-    choiceText: { fontSize: 15, fontWeight: '800' },
-    gold: { color: '#ffd84d' },
-    tally: { marginHorizontal: 20, borderRadius: 16, padding: 14, gap: 8 },
-    tallyItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    tallyText: { fontSize: 16, fontWeight: '700' },
+    startText: { color: '#ffffff', fontSize: 22, fontWeight: '900' },
   }),
 );

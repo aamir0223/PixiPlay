@@ -1,13 +1,7 @@
 // Memory Match: turn two cards over to find matching pairs.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Animated,
-  Pressable,
-  StatusBar,
-  StyleSheet,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { Animated, Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import { useScreenSize } from '../screen';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -153,7 +147,7 @@ function Card({ face, up, matched, size, theme, onPress, label }) {
 }
 
 function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const settings = useMemo(() => levelSettings(level), [level]);

@@ -89,7 +89,7 @@ test('the home screen has a Pixel Logic card that opens level 1 with its clues',
   const text = screenText(root);
   expect(text).toContain('Level 1');
   expect(text).toContain('2\n4\n4\n4\n2\n1\n1\n5\n'); // column clues, then the top row's 1 1 and the next row's 5
-  expect(text).toContain('Mistakes: 0');
+  expect(text).toContain('Mistakes: \n0');
   expect((await saved()).pixel.round).toEqual(newRound(1));
 });
 
