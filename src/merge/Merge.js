@@ -14,17 +14,24 @@ import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { UNDO_COST, winReward } from '../coins';
-import { GameMenu, usePlaying } from '../GameMenu';
+import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
   Background,
-  Button,
-  CoinPill,
   Confetti,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
+import {
+  Action,
+  CoinsPlus,
+  GameSign,
+  MoreCoins,
+  RoundButton,
+} from '../GameTop';
 import {
   STONE,
   biggest,
@@ -35,14 +42,27 @@ import {
   starsFor,
   swipe,
 } from './logic';
+import { skinned } from '../skin';
 
 // How far (in points) a finger must move for a swipe.
 const SWIPE = 20;
 const STONE_COLOR = '#8b93a7';
 
-// Tile colors follow the theme: 2, 4, 8 … step through its colors.
-const tileColor = (theme, v) =>
-  theme.colors[(Math.log2(v) - 1) % theme.colors.length];
+// One colour per number: 2, 4, 8, 16 … with a darker lower edge.
+const TILES = [
+  ['#f0334f', '#b01c35'],
+  ['#ffbf0f', '#d18a00'],
+  ['#21bd45', '#128a2e'],
+  ['#1e8bf0', '#0f5fb0'],
+  ['#9b4fe8', '#6b2bb0'],
+  ['#ff7a1a', '#c2540a'],
+  ['#12b8b0', '#0a827c'],
+  ['#ff4fa3', '#c02672'],
+  ['#4f5ee8', '#2f3aa8'],
+  ['#b0703a', '#7d4a20'],
+  ['#e8a800', '#a87500'],
+];
+const tileColors = v => TILES[(Math.log2(v) - 1) % TILES.length];
 
 // The board as a list of tiles with ids, so each tile can slide and pop.
 let nextId = 1;
@@ -71,6 +91,8 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { won, stars, coins }
+  const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
+  const [showCoins, setShowCoins] = useState(false);
 
   const won = biggest(round.grid) >= target;
   const stuck = !won && (round.moves >= limit || !canMove(round.grid));
@@ -79,7 +101,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const boardSize = Math.min(
     width - 32,
     380,
-    height - insets.top - insets.bottom - 320,
+    height - insets.top - insets.bottom - 390,
   );
   const cell = boardSize / size;
   const at = (r, c) => ({ x: c * cell, y: r * cell });
@@ -282,11 +304,13 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
           style={[
             styles.tile,
             {
-              backgroundColor: tileColor(theme, it.v),
-              borderColor: it.v >= target ? '#ffffff' : 'transparent',
+              backgroundColor: tileColors(it.v)[0],
+              borderBottomColor: tileColors(it.v)[1],
             },
+            it.v >= target && styles.tileGoal,
           ]}
         >
+          <View style={styles.shine} />
           <Text style={[styles.tileText, { fontSize: fontFor(it.v) }]}>
             {it.v}
           </Text>
@@ -309,62 +333,45 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
 
-      <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={onMenu}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Level {level}
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            ★★★ in {par} moves
-          </Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <CoinPill coins={progress.coins} theme={theme} />
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={() => setShowSettings(true)}
-            small
-          />
-        </View>
+      <View style={styles.top}>
+        <RoundButton back icon="back" label="Back" onPress={ask} />
+        <GameSign title={`Level ${level}`} />
+        <CoinsPlus coins={progress.coins} onPlus={() => setShowCoins(true)} />
+        <RoundButton
+          icon="settings"
+          label="Settings"
+          onPress={() => setShowSettings(true)}
+        />
+      </View>
+      <View style={[styles.pill, styles.parPill]}>
+        <Text style={styles.parText}>
+          <Text style={styles.gold}>★★★</Text> in {par} moves
+        </Text>
       </View>
 
-      <View style={styles.statusRow}>
-        <View
-          style={[styles.goal, { backgroundColor: tileColor(theme, target) }]}
-        >
+      <View style={[styles.pill, styles.statusRow]}>
+        <View style={styles.goal}>
           <Text style={styles.goalLabel}>GOAL</Text>
           <Text style={styles.goalValue}>{target}</Text>
         </View>
-        <View>
-          <Text
-            style={[
-              styles.movesLeft,
-              { color: movesLeft <= 10 ? '#ff8a8a' : theme.text },
-            ]}
-          >
+        <View style={styles.divider} />
+        <View style={styles.moves}>
+          <Text style={[styles.movesLeft, movesLeft <= 10 && styles.late]}>
             {movesLeft}
           </Text>
-          <Text style={[styles.movesLabel, { color: theme.muted }]}>
-            moves left
-          </Text>
+          <Text style={styles.movesLabel}>moves left</Text>
         </View>
       </View>
-      <Text style={[shared.message, { color: theme.muted }]}>
-        {message || `Swipe to slide all tiles. Make ${target}!`}
-      </Text>
+      <View style={[styles.pill, styles.tip]}>
+        <Text style={styles.tipText}>
+          {message || (
+            <>
+              👆 Swipe to slide all tiles.{' '}
+              <Text style={styles.gold}>Make {target}!</Text>
+            </>
+          )}
+        </Text>
+      </View>
 
       <View
         {...pan.panHandlers}
@@ -377,7 +384,10 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
           { name: 'down' },
         ]}
         onAccessibilityAction={e => doSwipe(e.nativeEvent.actionName)}
-        style={[styles.board, { width: boardSize + 8, height: boardSize + 8 }]}
+        style={[
+          styles.board,
+          { width: boardSize + 14, height: boardSize + 14 },
+        ]}
       >
         {round.grid.map((row, r) =>
           row.map((v, c) => (
@@ -407,29 +417,34 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       <View style={styles.footer}>
-        <Button
+        <Action
+          row
+          icon="undo"
           label={`Undo 🪙${UNDO_COST}`}
-          accessibilityLabel="Undo"
-          theme={theme}
+          name="Undo"
+          color="#8b3fd9"
+          edge="#c79cff"
           onPress={undo}
           disabled={!history.length || over}
-          small
         />
-        <Button
+        <Action
+          row
+          icon="restart"
           label="Restart"
-          theme={theme}
+          name="Restart"
+          color="#1677e0"
+          edge="#8fd0ff"
           onPress={restart}
           disabled={!round.moves}
-          small
         />
       </View>
 
       {result && (
-        <View style={shared.overlay}>
+        <Popup>
           {result.won && (
             <Confetti width={width} height={height} colors={theme.colors} />
           )}
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             {result.won ? (
               <>
                 <Text style={[shared.winTitle, { color: theme.text }]}>
@@ -462,7 +477,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                     style={[
                       shared.button,
                       styles.undoButton,
-                      { backgroundColor: theme.bgTop },
+                      shared.popSecondary,
                     ]}
                   >
                     <Text style={[shared.buttonText, { color: theme.text }]}>
@@ -477,7 +492,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={onMenu}
                 accessibilityRole="button"
                 accessibilityLabel="Levels"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Levels
@@ -488,7 +503,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                   onPress={() => onPlayLevel(level + 1)}
                   accessibilityRole="button"
                   accessibilityLabel="Next level"
-                  style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                  style={[shared.button, shared.popPrimary]}
                 >
                   <Text style={[shared.buttonText, styles.darkText]}>
                     Next level
@@ -499,7 +514,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                   onPress={restart}
                   accessibilityRole="button"
                   accessibilityLabel="Retry"
-                  style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                  style={[shared.button, shared.popPrimary]}
                 >
                   <Text style={[shared.buttonText, styles.darkText]}>
                     Retry
@@ -508,7 +523,19 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               )}
             </View>
           </View>
-        </View>
+        </Popup>
+      )}
+
+      {showCoins && (
+        <MoreCoins
+          theme={theme}
+          setProgress={setProgress}
+          onClose={() => setShowCoins(false)}
+        />
+      )}
+
+      {asking && (
+        <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
 
       {showSettings && (
@@ -564,56 +591,131 @@ export default function Merge({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 18,
-    marginTop: 14,
-  },
-  goal: {
-    width: 64,
-    height: 64,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  goalLabel: {
-    fontSize: 10,
-    fontWeight: '900',
-    color: '#1a1030',
-    letterSpacing: 1,
-  },
-  goalValue: { fontSize: 22, fontWeight: '900', color: '#1a1030' },
-  movesLeft: { fontSize: 32, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  movesLabel: { fontSize: 13 },
-  board: {
-    marginTop: 8,
-    borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.25)',
-  },
-  cell: { position: 'absolute', padding: 4 },
-  cellInner: {
-    flex: 1,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.07)',
-  },
-  tileWrap: { position: 'absolute', left: 4, top: 4, padding: 4 },
-  tile: {
-    flex: 1,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-  },
-  tileText: { fontWeight: '900', color: '#1a1030' },
-  footer: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 'auto',
-    marginBottom: 20,
-  },
-  undoButton: { marginTop: 14 },
-  gold: { color: '#ffd84d' },
-  darkText: { color: '#1a1030' },
-});
+const styles = skinned(
+  StyleSheet.create({
+    top: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      alignSelf: 'stretch',
+      paddingHorizontal: 12,
+      marginTop: 6,
+    },
+    pill: {
+      borderRadius: 20,
+      backgroundColor: 'rgba(8,45,110,0.92)',
+      borderWidth: 2,
+      borderColor: '#4f9fe8',
+    },
+    parPill: {
+      alignSelf: 'flex-start',
+      marginLeft: 62,
+      marginTop: 2,
+      paddingHorizontal: 14,
+      paddingVertical: 2,
+    },
+    parText: { color: '#ffffff', fontSize: 14, fontWeight: '900' },
+    statusRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginTop: 10,
+      padding: 5,
+      gap: 14,
+    },
+    goal: {
+      width: 90,
+      paddingVertical: 4,
+      borderRadius: 16,
+      alignItems: 'center',
+      backgroundColor: '#9fd4ff',
+    },
+    goalLabel: {
+      fontSize: 12,
+      fontWeight: '900',
+      color: '#0b2a66',
+      letterSpacing: 1,
+    },
+    goalValue: { fontSize: 28, fontWeight: '900', color: '#0b2a66' },
+    divider: {
+      width: 2,
+      alignSelf: 'stretch',
+      marginVertical: 6,
+      backgroundColor: '#4f9fe8',
+    },
+    moves: { minWidth: 100, alignItems: 'center', paddingRight: 6 },
+    movesLeft: {
+      color: '#ffd23f',
+      fontSize: 30,
+      fontWeight: '900',
+      fontVariant: ['tabular-nums'],
+    },
+    late: { color: '#ff8a8a' },
+    movesLabel: { color: '#ffffff', fontSize: 13, fontWeight: '800' },
+    tip: {
+      marginTop: 10,
+      maxWidth: '94%',
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+    },
+    tipText: {
+      color: '#ffffff',
+      fontSize: 13,
+      fontWeight: '900',
+      textAlign: 'center',
+    },
+    board: {
+      marginTop: 10,
+      borderRadius: 18,
+      borderWidth: 3,
+      borderColor: '#7fd8ff',
+      backgroundColor: 'rgba(6,45,105,0.82)',
+      elevation: 6,
+    },
+    cell: { position: 'absolute', padding: 4 },
+    cellInner: {
+      flex: 1,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      borderColor: 'rgba(120,195,255,0.45)',
+      backgroundColor: 'rgba(60,140,230,0.22)',
+    },
+    tileWrap: { position: 'absolute', left: 4, top: 4, padding: 4 },
+    tile: {
+      flex: 1,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: 'rgba(255,255,255,0.45)',
+      borderBottomWidth: 5,
+    },
+    tileGoal: { borderColor: '#ffffff', borderWidth: 4 },
+    shine: {
+      position: 'absolute',
+      top: 4,
+      left: 7,
+      width: '34%',
+      height: 6,
+      borderRadius: 4,
+      backgroundColor: 'rgba(255,255,255,0.7)',
+    },
+    tileText: {
+      fontWeight: '900',
+      color: '#ffffff',
+      textShadowColor: 'rgba(30,10,60,0.75)',
+      textShadowOffset: { width: 1, height: 2 },
+      textShadowRadius: 3,
+    },
+    footer: {
+      flexDirection: 'row',
+      alignSelf: 'stretch',
+      gap: 14,
+      paddingHorizontal: 24,
+      marginTop: 'auto',
+      marginBottom: 16,
+    },
+    undoButton: { marginTop: 14 },
+    gold: { color: '#ffd84d' },
+    darkText: { color: '#130a3a' },
+  }),
+);

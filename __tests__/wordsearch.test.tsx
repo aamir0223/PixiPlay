@@ -282,6 +282,7 @@ describe('screen', () => {
     const root = await renderApp('Level 1, 0 stars');
     await swipe(root, ...ends(level1.words[0]));
     await press(root, 'Back');
+    await press(root, 'Quit');
     await press(root, 'Home');
     await openGame(root, 'Word Search');
     await settle();

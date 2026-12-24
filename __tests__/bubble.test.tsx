@@ -129,6 +129,16 @@ test('the home screen has a Bubble Shooter card with rules and a level to play',
   await press(root, 'Got it');
   expect((await saved()).rulesSeen).toEqual(['bubble']);
   await press(root, 'Level 1, 0 stars');
-  expect(screenText(root)).toContain('Drag to aim, let go to shoot');
-  expect(screenText(root)).toContain('tap to swap');
+  expect(screenText(root)).toContain('Clear all bubbles with');
+  expect(screenText(root)).toContain('Tap to Swap');
+
+  // Back asks first. Resume stays in the level; Quit goes to the levels.
+  await press(root, 'Back');
+  expect(screenText(root)).toContain('Quit game?');
+  await press(root, 'Resume');
+  expect(screenText(root)).not.toContain('Quit game?');
+  expect(screenText(root)).toContain('Tap to Swap');
+  await press(root, 'Back');
+  await press(root, 'Quit');
+  expect(screenText(root)).not.toContain('Tap to Swap');
 });

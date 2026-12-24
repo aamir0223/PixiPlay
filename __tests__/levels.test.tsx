@@ -105,14 +105,13 @@ test('winning with many extra moves gives 1 star and says how to get 3', async (
   expect((await saved()).stars['4']).toBe(1);
 });
 
-test('the Levels screen shows stars, locks unreached levels and opens a picked level', async () => {
+test('the Levels screen shows the stars of each level, locks unreached levels and opens a picked level', async () => {
   await AsyncStorage.setItem(
     KEY,
     encodeProgress({ levelNumber: 3, themeKey: 'space', board: null, stars: { 1: 3, 2: 1 }, unlocked: 3 }),
   );
   const root = await renderApp();
   await press(root, 'Levels');
-  expect(screenText(root)).toContain('4 stars collected');
   const tile = (label: string) => root.root.find(n => n.props.accessibilityLabel === label && n.props.onPress);
   expect(tile('Level 1, 3 stars').props.disabled).toBe(false);
   expect(tile('Level 2, 1 stars').props.disabled).toBe(false);
@@ -126,10 +125,19 @@ test('the Levels screen shows stars, locks unreached levels and opens a picked l
   expect(s.unlocked).toBe(3);
 });
 
-test('Back on the Levels screen returns to the same game', async () => {
+test('Back from a level shows the level page, and Home from there leaves', async () => {
+  const root = await renderApp();
+  await press(root, 'Back');
+  await press(root, 'Quit');
+  expect(screenText(root)).toContain('All Levels');
+  await press(root, 'Home');
+  expect(root.root.findAll(n => n.props.accessibilityLabel === 'PixiPlay').length).toBeGreaterThan(0);
+});
+
+test('picking the level in progress from the Levels screen returns to it', async () => {
   const root = await renderApp();
   await press(root, 'Levels');
-  await press(root, 'Back');
+  await press(root, 'Level 1, 0 stars');
   expect(screenText(root)).toContain('Moves: 0');
   expect(screenText(root)).toContain('Level 1');
 });

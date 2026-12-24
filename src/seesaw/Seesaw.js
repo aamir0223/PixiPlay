@@ -14,17 +14,20 @@ import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { HINT_COST, winReward } from '../coins';
-import { GameMenu, usePlaying } from '../GameMenu';
+import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
+  HintButton,
   Background,
   Button,
   CoinPill,
   Confetti,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
 import {
   hint,
   inTray,
@@ -36,8 +39,9 @@ import {
   pulls,
   starsFor,
 } from './logic';
+import { skinned } from '../skin';
 
-const INK = '#1a1030';
+const INK = '#130a3a';
 const BEAM = '#ffcf6b';
 const FIXED = '#5a5878';
 // A color for each weight, 1 to 9.
@@ -112,6 +116,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { stars, coins }
+  const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
   const balanced = isBalanced(puzzle, round);
   const { left, right } = pulls(puzzle, round.placed);
   const waiting = inTray(puzzle, round);
@@ -264,7 +269,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       <View style={shared.header}>
         <View style={shared.headerLeft}>
           <Pressable
-            onPress={onMenu}
+            onPress={ask}
             accessibilityRole="button"
             accessibilityLabel="Back"
             hitSlop={8}
@@ -427,7 +432,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       <View style={styles.tools}>
-        <Button
+        <HintButton
           label={`Hint 🪙${HINT_COST}`}
           accessibilityLabel="Hint"
           theme={theme}
@@ -445,9 +450,9 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       {result && (
-        <View style={shared.overlay}>
+        <Popup>
           <Confetti width={width} height={height} colors={theme.colors} />
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             <Text style={[shared.winTitle, { color: theme.text }]}>
               Balanced!
             </Text>
@@ -469,7 +474,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={restart}
                 accessibilityRole="button"
                 accessibilityLabel="Replay"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Replay
@@ -479,7 +484,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={() => onPlayLevel(level + 1)}
                 accessibilityRole="button"
                 accessibilityLabel="Next level"
-                style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                style={[shared.button, shared.popPrimary]}
               >
                 <Text style={[shared.buttonText, styles.darkText]}>
                   Next level
@@ -487,7 +492,11 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               </Pressable>
             </View>
           </View>
-        </View>
+        </Popup>
+      )}
+
+      {asking && (
+        <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
 
       {showSettings && (
@@ -534,77 +543,79 @@ export default function Seesaw({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  pulls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 14,
-    marginTop: 10,
-  },
-  pullBox: {
-    minWidth: 96,
-    borderRadius: 14,
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    alignItems: 'center',
-  },
-  pullLabel: { fontSize: 12, fontWeight: '700' },
-  pullNumber: { fontSize: 26, fontWeight: '900', lineHeight: 32 },
-  equals: { fontSize: 28, fontWeight: '900' },
-  stageArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  beam: {
-    position: 'absolute',
-    left: 0,
-    borderRadius: 8,
-    backgroundColor: BEAM,
-  },
-  pivot: {
-    position: 'absolute',
-    top: 0,
-    backgroundColor: '#e0a21f',
-    borderRadius: 8,
-  },
-  post: {
-    position: 'absolute',
-    width: 0,
-    height: 0,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderBottomColor: '#8d86b0',
-  },
-  spot: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingBottom: 38,
-  },
-  onBeam: { marginBottom: 0 },
-  slot: {
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: '#ffffff',
-  },
-  distance: {
-    position: 'absolute',
-    bottom: 0,
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  block: { alignItems: 'center', justifyContent: 'center' },
-  blockSelected: { borderWidth: 3, borderColor: '#ffffff', elevation: 6 },
-  blockText: { color: '#fff', fontWeight: '900' },
-  tray: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 12,
-    marginHorizontal: 16,
-    minHeight: 64,
-    alignItems: 'center',
-  },
-  trayEmpty: { fontSize: 14, fontWeight: '700' },
-  tools: { flexDirection: 'row', gap: 10, marginTop: 12, marginBottom: 12 },
-  gold: { color: '#ffd84d' },
-  darkText: { color: INK },
-});
+const styles = skinned(
+  StyleSheet.create({
+    pulls: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 14,
+      marginTop: 10,
+    },
+    pullBox: {
+      minWidth: 96,
+      borderRadius: 14,
+      paddingVertical: 6,
+      paddingHorizontal: 14,
+      alignItems: 'center',
+    },
+    pullLabel: { fontSize: 12, fontWeight: '700' },
+    pullNumber: { fontSize: 26, fontWeight: '900', lineHeight: 32 },
+    equals: { fontSize: 28, fontWeight: '900' },
+    stageArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    beam: {
+      position: 'absolute',
+      left: 0,
+      borderRadius: 8,
+      backgroundColor: BEAM,
+    },
+    pivot: {
+      position: 'absolute',
+      top: 0,
+      backgroundColor: '#e0a21f',
+      borderRadius: 8,
+    },
+    post: {
+      position: 'absolute',
+      width: 0,
+      height: 0,
+      borderLeftColor: 'transparent',
+      borderRightColor: 'transparent',
+      borderBottomColor: '#8d86b0',
+    },
+    spot: {
+      position: 'absolute',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      paddingBottom: 38,
+    },
+    onBeam: { marginBottom: 0 },
+    slot: {
+      borderWidth: 2,
+      borderStyle: 'dashed',
+      borderColor: '#ffffff',
+    },
+    distance: {
+      position: 'absolute',
+      bottom: 0,
+      fontSize: 13,
+      fontWeight: '800',
+    },
+    block: { alignItems: 'center', justifyContent: 'center' },
+    blockSelected: { borderWidth: 3, borderColor: '#ffffff', elevation: 6 },
+    blockText: { color: '#fff', fontWeight: '900' },
+    tray: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'center',
+      gap: 12,
+      marginHorizontal: 16,
+      minHeight: 64,
+      alignItems: 'center',
+    },
+    trayEmpty: { fontSize: 14, fontWeight: '700' },
+    tools: { flexDirection: 'row', gap: 10, marginTop: 12, marginBottom: 12 },
+    gold: { color: '#ffd84d' },
+    darkText: { color: INK },
+  }),
+);

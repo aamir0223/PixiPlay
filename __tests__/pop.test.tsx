@@ -8,6 +8,7 @@ import {
   makeChoices,
   makeQuestion,
   newWorld,
+  passed,
   starsFor,
   step,
   swayX,
@@ -116,12 +117,18 @@ test('popping every right answer gives 3 stars; letting them fly away counts as 
   expect(lazy.over).toBe(true);
   expect(lazy.mistakes).toBe(levelSettings(12).questions);
   expect(starsFor(lazy.mistakes)).toBe(1);
+  expect(passed(good)).toBe(true);
+  expect(passed(lazy)).toBe(false);
+  // Exactly half right is enough.
+  expect(passed({ ...lazy, right: levelSettings(12).questions / 2 })).toBe(
+    true,
+  );
 });
 
 test('a wrong balloon is a mistake and disappears', () => {
   const rand = makeRandom(5);
   let w = newWorld(1, 1.5, rand);
-  w = step(w, 5, rand).world;
+  w = step(w, 2, rand).world;
   const wrong = w.balloons.find((b: any) => b.value !== w.question.answer)!;
   const res = tap(w, swayX(wrong, w.t), wrong.y);
   expect(res.event).toBe('wrong');

@@ -12,6 +12,7 @@ import {
   move,
   newWorld,
   step,
+  tickFor,
   turn,
   wallsFor,
 } from '../src/snake/logic';
@@ -182,6 +183,16 @@ test('the home screen has a Snake card with rules; swiping starts the level', as
     board.props.onAccessibilityAction({ nativeEvent: { actionName: 'up' } }),
   );
   expect(screenText(root)).not.toContain('Tap to start');
+
+  // Back pauses the game and asks; Resume leaves it paused until a tap.
+  await press(root, 'Back');
+  expect(screenText(root)).toContain('Quit game?');
+  await press(root, 'Resume');
+  expect(screenText(root)).not.toContain('Quit game?');
+  expect(screenText(root)).toContain('Paused');
+  await press(root, 'Back');
+  await press(root, 'Quit');
+  expect(screenText(root)).toContain('All Levels');
   globalThis.requestAnimationFrame = raf;
 });
 
@@ -210,4 +221,10 @@ test('ladybugs walk from level 8; bumping into one costs a life', () => {
     ],
   };
   expect(move(hitWorld, rand).event).toBe('crash');
+});
+
+test('the snake gets faster with each apple, up to a limit', () => {
+  expect(tickFor(1, 0)).toBe(levelSettings(1).tick);
+  expect(tickFor(1, 3)).toBeLessThan(tickFor(1, 2));
+  expect(tickFor(1, 30)).toBeCloseTo(levelSettings(1).tick * 0.7);
 });

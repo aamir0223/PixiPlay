@@ -3,6 +3,7 @@
 // A round lasts 2 minutes from the first move; stars for the score reached.
 import React, {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -21,24 +22,40 @@ import {
 import { Text, AnimatedText } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
-import { GameMenu, usePlaying } from '../GameMenu';
+import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
   Background,
-  Button,
-  CoinPill,
   Confetti,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
+import {
+  Action,
+  CoinsPlus,
+  GameSign,
+  MoreCoins,
+  RoundButton,
+} from '../GameTop';
+import { HintsContext } from '../hints';
+import { HINT_COST } from '../coins';
 import { levelGoal, newLevelGame } from './levels';
 import {
   SHAPES,
   SIZE,
   STONE,
   STUCK_PENALTY,
+  bestMove,
   canPlace,
+  canUndo,
+  remember,
+  shuffle,
+  shufflesLeft,
+  undo,
+  undosLeft,
   coinsForScore,
   dealPieces,
   isStuck,
@@ -47,6 +64,7 @@ import {
   starsForScore,
   unstick,
 } from './logic';
+import { skinned } from '../skin';
 
 const STONE_COLOR = '#8b93a7';
 const cellColor = (theme, v) => (v === STONE ? STONE_COLOR : theme.colors[v]);
@@ -63,6 +81,7 @@ function PieceView({ shape, color, cell, theme, opacity = 1 }) {
           key={`${r}-${c}`}
           style={[
             styles.block,
+            styles.glossy,
             {
               left: c * cell,
               top: r * cell,
@@ -105,8 +124,13 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [drag, setDrag] = useState(null); // { index, x, y }: the dragged shape's top-left on screen
   const [message, setMessage] = useState('');
   const [result, setResult] = useState(null); // { score, coins, stars } once the round ends
+  const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
   const [showSettings, setShowSettings] = useState(false);
   const [clearing, setClearing] = useState(null); // { id, cells } fading out
+  const [hint, setHint] = useState(null); // { index, row, col }
+  const [showGoals, setShowGoals] = useState(false);
+  const [showCoins, setShowCoins] = useState(false);
+  const hints = useContext(HintsContext);
   const fade = useRef(new Animated.Value(0)).current;
   // "+11 LINE!" floating up from the cleared lines, and a bounce on the score.
   const [popup, setPopup] = useState(null); // { id, points, label, r, c }
@@ -126,7 +150,8 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
     );
     return () => sub.remove();
   }, []);
-  const ticking = game.started && !over && !showSettings && appActive;
+  const covered = showSettings || showGoals || showCoins || asking;
+  const ticking = game.started && !over && !covered && appActive;
   useEffect(() => {
     if (!ticking) return;
     const id = setInterval(
@@ -154,8 +179,11 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
     if (over || !isStuck(game.grid, game.pieces)) return;
     const id = setTimeout(() => {
       setGame(g =>
-        g.timeLeft > 0 && isStuck(g.grid, g.pieces) ? unstick(g) : g,
+        g.timeLeft > 0 && isStuck(g.grid, g.pieces)
+          ? { ...unstick(g), past: [] }
+          : g,
       );
+      setHint(null);
       setMessage(`No room — new shapes!  −${STUCK_PENALTY}s`);
       feedback.wrong();
     }, 700);
@@ -164,9 +192,9 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
 
   // Board size: as large as fits, leaving room for the header and the tray.
   const boardSize = Math.min(
-    width - 32,
-    380,
-    height - insets.top - insets.bottom - 330,
+    width - 36,
+    400,
+    height - insets.top - insets.bottom - 410,
   );
   const cell = boardSize / SIZE;
   const trayCell = Math.min(cell * 0.55, 22);
@@ -223,8 +251,10 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
         pieces,
         score: game.score + res.points,
         started: true,
+        past: remember(game),
       });
       setSelected(null);
+      setHint(null);
       if (res.lines) {
         setMessage(
           res.lines > 1
@@ -365,16 +395,58 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
     }
   };
 
+  // What is on screen from the last move goes when the tray or board is reset.
+  const clearMarks = () => {
+    setSelected(null);
+    setHint(null);
+    setClearing(null);
+    setPopup(null);
+    setMessage('');
+  };
+  const onUndo = () => {
+    if (over) return;
+    clearMarks();
+    setGame(undo);
+  };
+  const onShuffle = () => {
+    if (over) return;
+    clearMarks();
+    setGame(shuffle(game));
+    feedback.pour();
+  };
+  // A hint costs coins; seeing the same one again is free.
+  const onHint = () => {
+    if (over || hint) return;
+    if (progress.coins < HINT_COST) {
+      setMessage(`A hint costs ${HINT_COST} coins. Win levels to earn more!`);
+      feedback.wrong();
+      return;
+    }
+    const move = bestMove(game.grid, game.pieces);
+    if (!move) return;
+    setProgress(p => ({ ...p, coins: p.coins - HINT_COST }));
+    setHint(move);
+    setSelected(move.index);
+    setMessage('Put the glowing shape on the gold squares');
+  };
+
   // Start this level again.
   const restart = () => {
+    setShowGoals(false);
+    clearMarks();
     ended.current = false;
     setResult(null);
-    setSelected(null);
-    setMessage('');
     setGame(fresh());
   };
 
   const dragPiece = drag && game.pieces[drag.index];
+  const hintPiece = hint && game.pieces[hint.index];
+  const isHintCell = (r, c) =>
+    !!hintPiece &&
+    SHAPES[hintPiece.shape].some(
+      ([dr, dc]) => hint.row + dr === r && hint.col + dc === c,
+    );
+  const best = progress.blockfit.levels.stars[level] || 0;
 
   return (
     <View
@@ -390,200 +462,191 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
 
-      <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={onMenu}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Level {level}
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            ★ {goal.targets[0]}
-            {'  '}★★ {goal.targets[1]}
-            {'  '}★★★ {goal.targets[2]}
-          </Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <CoinPill coins={progress.coins} theme={theme} />
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={() => setShowSettings(true)}
-            small
-          />
-        </View>
+      <View style={styles.top}>
+        <RoundButton back icon="back" label="Back" onPress={ask} />
+        <GameSign title="Block Fit" />
+        <CoinsPlus coins={progress.coins} onPlus={() => setShowCoins(true)} />
+        <RoundButton
+          icon="trophy"
+          label="Level goals"
+          onPress={() => setShowGoals(true)}
+        />
+        <RoundButton
+          icon="settings"
+          label="Settings"
+          onPress={() => setShowSettings(true)}
+        />
+      </View>
+
+      <View style={[styles.pill, styles.banner]}>
+        <Text style={styles.bannerText}>
+          {message ||
+            (game.started
+              ? 'Fill a row or column to score'
+              : 'Place a shape to start the clock')}
+        </Text>
       </View>
 
       <View style={styles.statusRow}>
+        <View style={styles.pill}>
+          <Text style={styles.statusText}>Level {level}</Text>
+        </View>
         <AnimatedText
-          style={[
-            styles.score,
-            { color: theme.text, transform: [{ scale: scoreBump }] },
-          ]}
+          style={[styles.score, { transform: [{ scale: scoreBump }] }]}
         >
           {game.score}
         </AnimatedText>
         <Animated.View
           accessibilityLabel={`${game.timeLeft} seconds left`}
           style={[
-            styles.clock,
-            {
-              backgroundColor: hurry ? '#e5484d' : theme.button,
-              transform: [{ scale: clockBump }],
-            },
+            styles.pill,
+            hurry && styles.hurry,
+            { transform: [{ scale: clockBump }] },
           ]}
         >
-          <Text style={[styles.clockText, { color: theme.text }]}>
-            ⏱ {clock(game.timeLeft)}
-          </Text>
+          <Text style={styles.statusText}>⏱ {clock(game.timeLeft)}</Text>
         </Animated.View>
       </View>
-      <Text style={[shared.message, { color: theme.muted }]}>
-        {message ||
-          (game.started
-            ? 'Fill a row or column to score'
-            : 'Place a shape to start the clock')}
+      <Text style={styles.targets}>
+        ★ {goal.targets[0]}
+        {'  '}★★ {goal.targets[1]}
+        {'  '}★★★ {goal.targets[2]}
       </Text>
 
-      <View
-        ref={boardRef}
-        onLayout={measureBoard}
-        style={[
-          styles.board,
-          {
-            width: boardSize + 4,
-            height: boardSize + 4,
-            backgroundColor: 'rgba(0,0,0,0.25)',
-          },
-        ]}
-      >
-        {game.grid.map((row, r) =>
-          row.map((v, c) => {
-            const isTarget =
-              target &&
-              SHAPES[target.piece.shape].some(
-                ([dr, dc]) => target.r + dr === r && target.c + dc === c,
+      <View style={styles.frame}>
+        <View
+          ref={boardRef}
+          onLayout={measureBoard}
+          style={[
+            styles.board,
+            { width: boardSize + 4, height: boardSize + 4 },
+          ]}
+        >
+          {game.grid.map((row, r) =>
+            row.map((v, c) => {
+              const isTarget =
+                target &&
+                SHAPES[target.piece.shape].some(
+                  ([dr, dc]) => target.r + dr === r && target.c + dc === c,
+                );
+              const willClear = target && target.clears.has(r * SIZE + c);
+              const hinted = v < 0 && isHintCell(r, c);
+              const color =
+                v >= 0
+                  ? cellColor(theme, v)
+                  : isTarget
+                  ? theme.colors[target.piece.color]
+                  : hinted
+                  ? theme.colors[hintPiece.color]
+                  : 'rgba(90,170,255,0.2)';
+              return (
+                <Pressable
+                  key={`${r}-${c}`}
+                  onPress={() => onCellPress(r, c)}
+                  accessibilityLabel={`Square ${r + 1}-${c + 1}`}
+                  style={[
+                    styles.block,
+                    v >= 0 && styles.glossy,
+                    {
+                      left: 2 + c * cell,
+                      top: 2 + r * cell,
+                      width: cell - 2,
+                      height: cell - 2,
+                      backgroundColor: color,
+                      opacity: (isTarget && v < 0) || hinted ? 0.6 : 1,
+                    },
+                    hinted && styles.hinted,
+                    willClear && styles.willClear,
+                  ]}
+                />
               );
-            const willClear = target && target.clears.has(r * SIZE + c);
-            const color =
-              v >= 0
-                ? cellColor(theme, v)
-                : isTarget
-                ? theme.colors[target.piece.color]
-                : 'rgba(255,255,255,0.07)';
-            return (
-              <Pressable
-                key={`${r}-${c}`}
-                onPress={() => onCellPress(r, c)}
-                accessibilityLabel={`Square ${r + 1}-${c + 1}`}
-                style={[
-                  styles.block,
-                  {
-                    left: 2 + c * cell,
-                    top: 2 + r * cell,
-                    width: cell - 2,
-                    height: cell - 2,
-                    backgroundColor: color,
-                    opacity: isTarget && v < 0 ? 0.5 : 1,
-                    borderWidth: willClear ? 2 : 0,
-                    borderColor: '#ffffff',
-                  },
-                ]}
-              />
-            );
-          }),
-        )}
-        {clearing && (
-          <Animated.View
-            key={`clear-${clearing.id}`}
-            pointerEvents="none"
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                opacity: fade,
-                transform: [
-                  {
-                    scale: fade.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [1.04, 1],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            {clearing.cells.map(({ r, c, color }) => (
-              <View
-                key={`${r}-${c}`}
-                style={[
-                  styles.block,
-                  {
-                    left: 2 + c * cell,
-                    top: 2 + r * cell,
-                    width: cell - 2,
-                    height: cell - 2,
-                    backgroundColor: cellColor(theme, color),
-                  },
-                ]}
-              />
-            ))}
-          </Animated.View>
-        )}
-        {popup && (
-          <Animated.View
-            key={`popup-${popup.id}`}
-            pointerEvents="none"
-            style={[
-              styles.popup,
-              {
-                // Centred on the cleared squares, kept inside the board.
-                left: Math.min(
-                  Math.max(2 + (popup.c + 0.5) * cell - 80, 0),
-                  boardSize - 156,
-                ),
-                top: Math.min(
-                  Math.max(2 + (popup.r + 0.5) * cell - 40, 0),
-                  boardSize - 76,
-                ),
-                opacity: rise.interpolate({
-                  inputRange: [0, 0.15, 0.7, 1],
-                  outputRange: [0, 1, 1, 0],
-                }),
-                transform: [
-                  {
-                    translateY: rise.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [10, -50],
-                    }),
-                  },
-                  {
-                    scale: rise.interpolate({
-                      inputRange: [0, 0.15, 0.3, 1],
-                      outputRange: [0.5, 1.25, 1, 1],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <Text style={styles.popupPoints}>+{popup.points}</Text>
-            <Text style={styles.popupLabel}>{popup.label}</Text>
-          </Animated.View>
-        )}
+            }),
+          )}
+          {clearing && (
+            <Animated.View
+              key={`clear-${clearing.id}`}
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  opacity: fade,
+                  transform: [
+                    {
+                      scale: fade.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [1.04, 1],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              {clearing.cells.map(({ r, c, color }) => (
+                <View
+                  key={`${r}-${c}`}
+                  style={[
+                    styles.block,
+                    {
+                      left: 2 + c * cell,
+                      top: 2 + r * cell,
+                      width: cell - 2,
+                      height: cell - 2,
+                      backgroundColor: cellColor(theme, color),
+                    },
+                  ]}
+                />
+              ))}
+            </Animated.View>
+          )}
+          {popup && (
+            <Animated.View
+              key={`popup-${popup.id}`}
+              pointerEvents="none"
+              style={[
+                styles.popup,
+                {
+                  // Centred on the cleared squares, kept inside the board.
+                  left: Math.min(
+                    Math.max(2 + (popup.c + 0.5) * cell - 80, 0),
+                    boardSize - 156,
+                  ),
+                  top: Math.min(
+                    Math.max(2 + (popup.r + 0.5) * cell - 40, 0),
+                    boardSize - 76,
+                  ),
+                  opacity: rise.interpolate({
+                    inputRange: [0, 0.15, 0.7, 1],
+                    outputRange: [0, 1, 1, 0],
+                  }),
+                  transform: [
+                    {
+                      translateY: rise.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [10, -50],
+                      }),
+                    },
+                    {
+                      scale: rise.interpolate({
+                        inputRange: [0, 0.15, 0.3, 1],
+                        outputRange: [0.5, 1.25, 1, 1],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <Text style={styles.popupPoints}>+{popup.points}</Text>
+              <Text style={styles.popupLabel}>{popup.label}</Text>
+            </Animated.View>
+          )}
+        </View>
       </View>
 
       <View
-        style={[styles.tray, { width: boardSize, height: trayCell * 5 + 16 }]}
+        style={[
+          styles.tray,
+          { width: boardSize + 16, height: trayCell * 5 + 14 },
+        ]}
       >
         {game.pieces.map((p, i) => (
           <View key={i} style={styles.slot} {...responders[i].panHandlers}>
@@ -593,10 +656,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 accessibilityRole="button"
                 accessibilityLabel={`Shape ${i + 1}`}
                 accessibilityState={{ selected: selected === i }}
-                style={[
-                  styles.slotInner,
-                  selected === i && { borderColor: theme.text },
-                ]}
+                style={[styles.slotInner, selected === i && styles.slotPicked]}
               >
                 <PieceView
                   shape={p.shape}
@@ -612,7 +672,37 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       <View style={styles.footer}>
-        <Button label="Restart" theme={theme} onPress={restart} small />
+        <Action
+          icon="undo"
+          label="Undo"
+          name="Undo"
+          color="#1677e0"
+          edge="#8fd0ff"
+          badge={undosLeft(game)}
+          onPress={onUndo}
+          disabled={over || !canUndo(game)}
+        />
+        <Action
+          icon="shuffle"
+          label="Shuffle"
+          name="Shuffle"
+          color="#1677e0"
+          edge="#8fd0ff"
+          badge={shufflesLeft(game)}
+          onPress={onShuffle}
+          disabled={over || !shufflesLeft(game)}
+        />
+        {hints && (
+          <Action
+            icon="hint"
+            label={`Hint 🪙${HINT_COST}`}
+            name="Hint"
+            color="#8b3fd9"
+            edge="#c79cff"
+            onPress={onHint}
+            disabled={over}
+          />
+        )}
       </View>
 
       {dragPiece && (
@@ -631,11 +721,11 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       )}
 
       {result && (
-        <View style={shared.overlay}>
+        <Popup>
           {result.stars > 0 && (
             <Confetti width={width} height={height} colors={theme.colors} />
           )}
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             <Text style={[styles.timesUp, { color: theme.muted }]}>
               ⏱ Level {level}
             </Text>
@@ -662,7 +752,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={onMenu}
                 accessibilityRole="button"
                 accessibilityLabel="Levels"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Levels
@@ -673,7 +763,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                   onPress={() => onPlayLevel(level + 1)}
                   accessibilityRole="button"
                   accessibilityLabel="Next level"
-                  style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                  style={[shared.button, shared.popPrimary]}
                 >
                   <Text style={[shared.buttonText, styles.darkText]}>
                     Next level
@@ -684,7 +774,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                   onPress={restart}
                   accessibilityRole="button"
                   accessibilityLabel="Retry"
-                  style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                  style={[shared.button, shared.popPrimary]}
                 >
                   <Text style={[shared.buttonText, styles.darkText]}>
                     Retry
@@ -693,7 +783,55 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               )}
             </View>
           </View>
-        </View>
+        </Popup>
+      )}
+
+      {showGoals && (
+        <Popup>
+          <View style={shared.card}>
+            <Text style={[shared.winTitle, { color: theme.text }]}>
+              Level {level}
+            </Text>
+            <PopStars count={best} size={40} />
+            <Text style={[shared.winText, { color: theme.text }]}>
+              ★ {goal.targets[0]}
+              {'  '}★★ {goal.targets[1]}
+              {'  '}★★★ {goal.targets[2]}
+            </Text>
+            <View style={shared.winButtons}>
+              <Pressable
+                onPress={restart}
+                accessibilityRole="button"
+                accessibilityLabel="Restart"
+                style={[shared.button, shared.popSecondary]}
+              >
+                <Text style={[shared.buttonText, { color: theme.text }]}>
+                  Restart
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setShowGoals(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                style={[shared.button, shared.popPrimary]}
+              >
+                <Text style={[shared.buttonText, styles.darkText]}>Close</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Popup>
+      )}
+
+      {showCoins && (
+        <MoreCoins
+          theme={theme}
+          setProgress={setProgress}
+          onClose={() => setShowCoins(false)}
+        />
+      )}
+
+      {asking && (
+        <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
 
       {showSettings && (
@@ -754,55 +892,143 @@ export default function BlockFit({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  block: { position: 'absolute', borderRadius: 5 },
-  board: { marginTop: 8, borderRadius: 12 },
-  score: { fontSize: 40, fontWeight: '800' },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    marginTop: 10,
-  },
-  clock: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14 },
-  clockText: { fontSize: 18, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  timesUp: { fontSize: 16, fontWeight: '700', marginBottom: 2 },
-  popup: {
-    position: 'absolute',
-    width: 160,
-    height: 80,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 30,
-    elevation: 30,
-  },
-  popupPoints: {
-    fontSize: 40,
-    fontWeight: '900',
-    color: '#ffe066',
-    textShadowColor: 'rgba(0,0,0,0.6)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 6,
-  },
-  popupLabel: {
-    fontSize: 18,
-    fontWeight: '900',
-    color: '#ffffff',
-    letterSpacing: 2,
-    textShadowColor: 'rgba(0,0,0,0.6)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 6,
-  },
-  tray: { flexDirection: 'row', marginTop: 18 },
-  slot: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  slotInner: {
-    padding: 6,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  footer: { marginTop: 'auto', marginBottom: 20 },
-  dragging: { position: 'absolute', zIndex: 50, elevation: 50 },
-  finalScore: { fontSize: 48, fontWeight: '800' },
-  darkText: { color: '#1a1030' },
-});
+const styles = skinned(
+  StyleSheet.create({
+    block: { position: 'absolute', borderRadius: 7 },
+    glossy: {
+      borderWidth: 2,
+      borderTopColor: 'rgba(255,255,255,0.6)',
+      borderLeftColor: 'rgba(255,255,255,0.35)',
+      borderRightColor: 'rgba(0,0,0,0.15)',
+      borderBottomColor: 'rgba(0,0,0,0.22)',
+    },
+    hinted: { borderWidth: 3, borderColor: '#ffd23f' },
+    willClear: { borderWidth: 2, borderColor: '#ffffff' },
+    top: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      alignSelf: 'stretch',
+      paddingHorizontal: 10,
+      marginTop: 6,
+    },
+    pill: {
+      paddingHorizontal: 14,
+      paddingVertical: 5,
+      borderRadius: 20,
+      backgroundColor: 'rgba(8,45,110,0.9)',
+      borderWidth: 2,
+      borderColor: '#4f9fe8',
+    },
+    banner: { marginTop: 10, maxWidth: '94%' },
+    bannerText: {
+      color: '#ffffff',
+      fontSize: 14,
+      fontWeight: '900',
+      textAlign: 'center',
+    },
+    frame: {
+      marginTop: 6,
+      padding: 5,
+      borderRadius: 20,
+      backgroundColor: 'rgba(6,40,105,0.88)',
+      borderWidth: 3,
+      borderColor: '#4fd0ff',
+      elevation: 6,
+    },
+    board: { borderRadius: 12 },
+    score: {
+      minWidth: 70,
+      textAlign: 'center',
+      color: '#ffffff',
+      fontSize: 32,
+      fontWeight: '900',
+      textShadowColor: '#0b2a6b',
+      textShadowOffset: { width: 0, height: 2 },
+      textShadowRadius: 5,
+    },
+    statusText: {
+      color: '#ffffff',
+      fontSize: 15,
+      fontWeight: '900',
+      fontVariant: ['tabular-nums'],
+    },
+    hurry: { backgroundColor: '#e5484d' },
+    targets: {
+      color: '#ffe066',
+      fontSize: 13,
+      fontWeight: '900',
+      textShadowColor: '#0b2a6b',
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 4,
+    },
+    statusRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      marginTop: 4,
+    },
+    timesUp: { fontSize: 16, fontWeight: '700', marginBottom: 2 },
+    popup: {
+      position: 'absolute',
+      width: 160,
+      height: 80,
+      alignItems: 'center',
+      justifyContent: 'center',
+      zIndex: 30,
+      elevation: 30,
+    },
+    popupPoints: {
+      fontSize: 40,
+      fontWeight: '900',
+      color: '#ffe066',
+      textShadowColor: 'rgba(0,0,0,0.6)',
+      textShadowOffset: { width: 0, height: 2 },
+      textShadowRadius: 6,
+    },
+    popupLabel: {
+      fontSize: 18,
+      fontWeight: '900',
+      color: '#ffffff',
+      letterSpacing: 2,
+      textShadowColor: 'rgba(0,0,0,0.6)',
+      textShadowOffset: { width: 0, height: 2 },
+      textShadowRadius: 6,
+    },
+    tray: {
+      flexDirection: 'row',
+      marginTop: 10,
+      padding: 6,
+      gap: 8,
+      borderRadius: 22,
+      backgroundColor: 'rgba(6,40,105,0.85)',
+      borderWidth: 2,
+      borderColor: '#6fc4ff',
+    },
+    slot: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: 16,
+      backgroundColor: 'rgba(90,170,255,0.16)',
+    },
+    slotInner: {
+      padding: 4,
+      borderRadius: 12,
+      borderWidth: 2,
+      borderColor: 'transparent',
+    },
+    slotPicked: { borderColor: '#ffd23f' },
+    footer: {
+      flexDirection: 'row',
+      alignSelf: 'stretch',
+      gap: 14,
+      marginTop: 'auto',
+      marginBottom: 14,
+      paddingHorizontal: 20,
+    },
+    dragging: { position: 'absolute', zIndex: 50, elevation: 50 },
+    finalScore: { fontSize: 48, fontWeight: '800' },
+    darkText: { color: '#130a3a' },
+  }),
+);

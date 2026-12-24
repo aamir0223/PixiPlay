@@ -3,7 +3,7 @@
 import { Vibration } from 'react-native';
 
 // Files live in android/app/src/main/res/raw (made by tools/make_sounds.py).
-const NAMES = ['pour', 'pop', 'win', 'wrong'];
+const NAMES = ['pour', 'pop', 'win', 'wrong', 'dice', 'hop', 'caught', 'laser'];
 const sounds = {};
 
 // Player settings; changed from the Settings panel.
@@ -60,6 +60,22 @@ export const feedback = {
   wrong: () => {
     play('wrong', 0.6);
     buzz([0, 40, 60, 40]);
+  },
+  laser: () => {
+    play('laser', 0.6);
+    buzz(10);
+  },
+  dice: () => {
+    play('dice');
+    buzz([0, 15, 60, 15, 80, 15]);
+  },
+  hop: () => {
+    play('hop');
+    buzz(8);
+  },
+  caught: () => {
+    play('caught');
+    buzz([0, 50, 60, 90]);
   },
   win: () => {
     play('win');

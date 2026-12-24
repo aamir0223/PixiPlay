@@ -12,17 +12,19 @@ import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { winReward } from '../coins';
-import { GameMenu, usePlaying } from '../GameMenu';
+import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
   Background,
   Button,
   CoinPill,
   Confetti,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
 import {
   ghostAt,
   isWon,
@@ -35,10 +37,12 @@ import {
   starsFor,
   undo,
 } from './logic';
+import { NAVY } from '../premium';
+import { skinned } from '../skin';
 
 const FLOOR = '#f3f0ff';
 const WALL = '#2b1d5c';
-const INK = '#1a1030';
+const INK = '#130a3a';
 const PLAYER = '#6a3df0';
 const COLORS = { a: '#ff5d8f', b: '#2fc4f0', c: '#f2b400' };
 const GHOSTS = ['#4f8dff', '#ff7ac0', '#47c96b', '#ff9a3c'];
@@ -112,6 +116,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { stars, coins }
+  const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
   const won = isWon(puzzle, round);
   const tick = round.path.length - 1;
   const here = round.path[tick];
@@ -235,7 +240,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       <View style={shared.header}>
         <View style={shared.headerLeft}>
           <Pressable
-            onPress={onMenu}
+            onPress={ask}
             accessibilityRole="button"
             accessibilityLabel="Back"
             hitSlop={8}
@@ -474,9 +479,9 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       {result && (
-        <View style={shared.overlay}>
+        <Popup>
           <Confetti width={width} height={height} colors={theme.colors} />
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             <Text style={[shared.winTitle, { color: theme.text }]}>
               You made it!
             </Text>
@@ -499,7 +504,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={restart}
                 accessibilityRole="button"
                 accessibilityLabel="Replay"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Replay
@@ -509,7 +514,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={() => onPlayLevel(level + 1)}
                 accessibilityRole="button"
                 accessibilityLabel="Next level"
-                style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                style={[shared.button, shared.popPrimary]}
               >
                 <Text style={[shared.buttonText, styles.darkText]}>
                   Next level
@@ -517,7 +522,11 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               </Pressable>
             </View>
           </View>
-        </View>
+        </Popup>
+      )}
+
+      {asking && (
+        <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
 
       {showSettings && (
@@ -539,7 +548,7 @@ function PadButton({ label, glyph, small, theme, onPress }) {
       accessibilityLabel={label}
       style={({ pressed }) => [
         styles.padButton,
-        { backgroundColor: pressed ? theme.colors[0] : theme.button },
+        { backgroundColor: pressed ? NAVY.gold : theme.button },
       ]}
     >
       <Text
@@ -588,81 +597,83 @@ export default function TimeTwin({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  runText: { fontSize: 17, fontWeight: '700', marginTop: 8 },
-  gridArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  grid: {},
-  square: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 0.5,
-    borderColor: '#d8d0f0',
-  },
-  exit: { color: '#f2b400', fontWeight: '900' },
-  startMark: { borderWidth: 2, borderColor: '#cfc6ee' },
-  plate: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-  },
-  plateText: { fontWeight: '900' },
-  door: {
-    position: 'absolute',
-    left: 3,
-    right: 3,
-    top: 3,
-    bottom: 3,
-    borderRadius: 6,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  doorText: { fontWeight: '900' },
-  walker: {
-    position: 'absolute',
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  eyes: { flexDirection: 'row', gap: 5 },
-  eye: { width: 5, height: 7, borderRadius: 3, backgroundColor: '#fff' },
-  ghostNum: { color: '#fff', fontWeight: '900' },
-  dot: {
-    position: 'absolute',
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    opacity: 0.55,
-  },
-  controls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 18,
-    marginTop: 8,
-    marginBottom: 12,
-  },
-  pad: { gap: 4 },
-  padRow: { flexDirection: 'row', gap: 4 },
-  padGap: { width: 52, height: 52 },
-  padButton: {
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  padText: { fontSize: 22, fontWeight: '800' },
-  padTextSmall: { fontSize: 13 },
-  actions: { gap: 8, alignItems: 'stretch', width: 132 },
-  ghostButton: {
-    backgroundColor: '#ff5d8f',
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  ghostButtonText: { fontSize: 16, fontWeight: '800', color: INK },
-  gold: { color: '#ffd84d' },
-  darkText: { color: INK },
-});
+const styles = skinned(
+  StyleSheet.create({
+    runText: { fontSize: 17, fontWeight: '700', marginTop: 8 },
+    gridArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+    grid: {},
+    square: {
+      position: 'absolute',
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 0.5,
+      borderColor: '#d8d0f0',
+    },
+    exit: { color: '#f2b400', fontWeight: '900' },
+    startMark: { borderWidth: 2, borderColor: '#cfc6ee' },
+    plate: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 3,
+    },
+    plateText: { fontWeight: '900' },
+    door: {
+      position: 'absolute',
+      left: 3,
+      right: 3,
+      top: 3,
+      bottom: 3,
+      borderRadius: 6,
+      borderWidth: 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    doorText: { fontWeight: '900' },
+    walker: {
+      position: 'absolute',
+      borderWidth: 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    eyes: { flexDirection: 'row', gap: 5 },
+    eye: { width: 5, height: 7, borderRadius: 3, backgroundColor: '#fff' },
+    ghostNum: { color: '#fff', fontWeight: '900' },
+    dot: {
+      position: 'absolute',
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      opacity: 0.55,
+    },
+    controls: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 18,
+      marginTop: 8,
+      marginBottom: 12,
+    },
+    pad: { gap: 4 },
+    padRow: { flexDirection: 'row', gap: 4 },
+    padGap: { width: 52, height: 52 },
+    padButton: {
+      width: 52,
+      height: 52,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    padText: { fontSize: 22, fontWeight: '800' },
+    padTextSmall: { fontSize: 13 },
+    actions: { gap: 8, alignItems: 'stretch', width: 132 },
+    ghostButton: {
+      backgroundColor: '#ff5d8f',
+      borderRadius: 14,
+      paddingVertical: 14,
+      alignItems: 'center',
+    },
+    ghostButtonText: { fontSize: 16, fontWeight: '800', color: INK },
+    gold: { color: '#ffd84d' },
+    darkText: { color: INK },
+  }),
+);

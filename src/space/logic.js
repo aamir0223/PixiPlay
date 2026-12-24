@@ -10,6 +10,8 @@ export const SHIP_R = 0.045; // the ship's hit circle (a little smaller than it 
 export const SHIELDS = 3;
 export const HIT_PAUSE = 1.2; // seconds the ship can't be hit again after a hit
 export const CRYSTAL_R = 0.035;
+export const LASER_WAIT = 2.5; // seconds the laser needs before the next shot
+export const BEAM_TIME = 0.18; // seconds a shot stays on screen
 
 // How hard level n is.
 export function levelSettings(n) {
@@ -40,6 +42,8 @@ export function newWorld(n, H) {
     shields: SHIELDS,
     safeUntil: 0,
     crystalsTaken: 0,
+    laserReady: 0, // the time the laser can fire again
+    beam: null, // the last shot: { x, y, r, until }; r is 0 for a miss
     nextId: 1,
     over: null, // 'won' or 'crashed' once the level ends
   };
@@ -147,6 +151,37 @@ export function step(world, dt, rand) {
     events.push('won');
   }
   return { world: w, events };
+}
+
+// The rock the laser would break: the lowest one straight above the ship.
+export function laserTarget(world) {
+  let best = null;
+  for (const r of world.rocks) {
+    const above = r.y < world.shipY && r.y + r.r > 0;
+    if (!above || Math.abs(r.x - world.shipX) > r.r + 0.02) continue;
+    if (!best || r.y > best.y) best = r;
+  }
+  return best;
+}
+
+// Fires straight up. A miss still has to recharge, so aim first.
+export function fireLaser(world) {
+  if (world.over || world.t < world.laserReady) return { world, events: [] };
+  const hit = laserTarget(world);
+  return {
+    world: {
+      ...world,
+      rocks: hit ? world.rocks.filter(r => r !== hit) : world.rocks,
+      laserReady: world.t + LASER_WAIT,
+      beam: {
+        x: world.shipX,
+        y: hit ? hit.y : 0,
+        r: hit ? hit.r : 0,
+        until: world.t + BEAM_TIME,
+      },
+    },
+    events: hit ? ['laser', 'zap'] : ['laser'],
+  };
 }
 
 // Stars for a finished level: one per shield left.

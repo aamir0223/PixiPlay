@@ -13,7 +13,7 @@ import {
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
-import { GameMenu, usePlaying } from '../GameMenu';
+import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import { winReward } from '../coins';
 import {
   Background,
@@ -21,11 +21,14 @@ import {
   CoinPill,
   Confetti,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
 import { isSolved, makeLevel, slide, starsFor, swipeSlides } from './logic';
+import { skinned } from '../skin';
 
 // How far (in points) a finger must move before a swipe slides the tile.
 const SWIPE = 12;
@@ -44,6 +47,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { stars, coins } once solved
+  const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
   const solved = isSolved(tiles);
 
   const boardSize = Math.min(
@@ -185,7 +189,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       <View style={shared.header}>
         <View style={shared.headerLeft}>
           <Pressable
-            onPress={onMenu}
+            onPress={ask}
             accessibilityRole="button"
             accessibilityLabel="Back"
             hitSlop={8}
@@ -271,9 +275,9 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       {result && (
-        <View style={shared.overlay}>
+        <Popup>
           <Confetti width={width} height={height} colors={theme.colors} />
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             <Text style={[shared.winTitle, { color: theme.text }]}>
               Level {level} solved!
             </Text>
@@ -296,7 +300,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={restart}
                 accessibilityRole="button"
                 accessibilityLabel="Replay"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Replay
@@ -306,7 +310,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={() => onPlayLevel(level + 1)}
                 accessibilityRole="button"
                 accessibilityLabel="Next level"
-                style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                style={[shared.button, shared.popPrimary]}
               >
                 <Text style={[shared.buttonText, styles.darkText]}>
                   Next level
@@ -314,7 +318,11 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               </Pressable>
             </View>
           </View>
-        </View>
+        </Popup>
+      )}
+
+      {asking && (
+        <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
 
       {showSettings && (
@@ -375,24 +383,26 @@ export default function TileSlide({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  moves: { fontSize: 18, fontWeight: '700', marginTop: 18 },
-  board: {
-    marginTop: 10,
-    padding: 4,
-    borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.25)',
-  },
-  tileWrap: { position: 'absolute', left: 4, top: 4, padding: 3 },
-  tile: {
-    flex: 1,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-  },
-  tileText: { fontWeight: '900', color: '#1a1030' },
-  footer: { marginTop: 'auto', marginBottom: 20 },
-  gold: { color: '#ffd84d' },
-  darkText: { color: '#1a1030' },
-});
+const styles = skinned(
+  StyleSheet.create({
+    moves: { fontSize: 18, fontWeight: '700', marginTop: 18 },
+    board: {
+      marginTop: 10,
+      padding: 4,
+      borderRadius: 16,
+      backgroundColor: 'rgba(0,0,0,0.25)',
+    },
+    tileWrap: { position: 'absolute', left: 4, top: 4, padding: 3 },
+    tile: {
+      flex: 1,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 3,
+    },
+    tileText: { fontWeight: '900', color: '#130a3a' },
+    footer: { marginTop: 'auto', marginBottom: 20 },
+    gold: { color: '#ffd84d' },
+    darkText: { color: '#130a3a' },
+  }),
+);

@@ -69,7 +69,7 @@ test('a saved level, board, moves and theme come back on reopen', async () => {
   const root = await renderApp();
   const text = screenText(root);
   expect(text).toContain('Level 4');
-  expect(text).toContain('Moves: 1'); // the move made before closing is kept
+  expect(text).toContain('Moves: \n1'); // the move made before closing is kept
   // The theme switch lives in Settings: Ocean must be the selected one.
   const settings = root.root.find(n => n.props.accessibilityLabel === 'Settings' && n.props.onPress);
   await ReactTestRenderer.act(async () => settings.props.onPress());

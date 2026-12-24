@@ -3,6 +3,7 @@ import ReactTestRenderer from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Vibration } from 'react-native';
 import Sound from 'react-native-sound';
+import { HintButton } from '../src/ui';
 import App from '../App';
 import { openGame } from '../test-utils/openGame';
 import { dateKey, makeDailyLevel, pour, solve } from '../src/logic';
@@ -65,6 +66,12 @@ const byText = (root: Root, text: string) =>
       n.findAll(c => (c.type as unknown) === 'Text' && typeof c.props.children === 'string' && c.props.children.includes(text)).length > 0,
   );
 
+// The daily puzzle is opened from the level page.
+const openDaily = async (root: Root) => {
+  await tap(root.root.find(n => n.props.accessibilityLabel === 'Levels' && typeof n.props.onPress === 'function'));
+  await tap(byText(root, "Today's puzzle"));
+};
+
 const saved = async () => JSON.parse((await AsyncStorage.getItem(KEY)) as string);
 const today = dateKey();
 const yesterday = previousDay(today);
@@ -91,7 +98,7 @@ test('turning sound and vibration off in Settings silences the game and is saved
   await ReactTestRenderer.act(async () => switches.find(n => n.props.accessibilityLabel === 'Vibration')!.props.onValueChange(false));
   await settle();
   await tap(root.root.find(n => n.props.accessibilityLabel === 'Close settings' && n.props.onPress));
-  expect((await saved()).settings).toEqual({ sound: false, vibration: false });
+  expect((await saved()).settings).toEqual({ sound: false, vibration: false, hints: true });
 
   play.mockClear();
   vibrate.mockClear();
@@ -100,16 +107,18 @@ test('turning sound and vibration off in Settings silences the game and is saved
   expect(vibrate).not.toHaveBeenCalled();
 });
 
-test("the daily banner opens today's puzzle and Back returns to the level", async () => {
+test("today's puzzle is on the level page; quitting it leaves the level alone", async () => {
   const root = await renderApp();
+  await tap(root.root.find(n => n.props.accessibilityLabel === 'Levels' && typeof n.props.onPress === 'function'));
   expect(screenText(root)).toContain('start a 🔥 streak');
   await tap(byText(root, "Today's puzzle"));
   expect(screenText(root)).toContain('Daily puzzle ·');
-  expect(screenText(root)).toContain('Back to Level 1');
   const s = await saved();
   expect(s.daily.board.level.key).toBe(today); // today's board is saved
   expect(s.levelNumber).toBe(1); // the numbered level is untouched
-  await tap(byText(root, 'Back to Level 1'));
+  await tap(root.root.find(n => n.props.accessibilityLabel === 'Back' && typeof n.props.onPress === 'function'));
+  await tap(root.root.find(n => n.props.accessibilityLabel === 'Quit' && typeof n.props.onPress === 'function'));
+  await tap(root.root.find(n => String(n.props.accessibilityLabel).startsWith('Level 1, ') && typeof n.props.onPress === 'function'));
   expect(screenText(root)).toContain('Level 1 · 3 colors');
 });
 
@@ -131,7 +140,7 @@ async function saveSolvedDaily(daily: object) {
 test("winning today's puzzle after yesterday's grows the streak by one", async () => {
   await saveSolvedDaily({ streak: 2, best: 2, lastWonDate: yesterday });
   const root = await renderApp();
-  await tap(byText(root, "Today's puzzle"));
+  await openDaily(root);
   expect(screenText(root)).toContain('Daily puzzle solved!');
   expect(screenText(root)).toContain('🔥 3-day streak');
   const s = await saved();
@@ -147,10 +156,11 @@ test('a missed day breaks the streak, and the best streak is kept', async () => 
     encodeProgress({ levelNumber: 1, daily: { streak: 5, best: 5, lastWonDate: threeDaysAgo, board: null, stars: 0 } }),
   );
   const root = await renderApp();
+  await tap(root.root.find(n => n.props.accessibilityLabel === 'Levels' && typeof n.props.onPress === 'function'));
   expect(screenText(root)).toContain('start a 🔥 streak');
   await saveSolvedDaily({ streak: 5, best: 5, lastWonDate: threeDaysAgo });
   const root2 = await renderApp();
-  await tap(byText(root2, "Today's puzzle"));
+  await openDaily(root2);
   expect((await saved()).daily).toMatchObject({ streak: 1, best: 5, lastWonDate: today });
 });
 
@@ -160,5 +170,20 @@ test("yesterday's win keeps the streak alive until today is played", async () =>
     encodeProgress({ levelNumber: 1, daily: { streak: 4, best: 4, lastWonDate: yesterday, board: null, stars: 0 } }),
   );
   const root = await renderApp();
+  await tap(root.root.find(n => n.props.accessibilityLabel === 'Levels' && typeof n.props.onPress === 'function'));
   expect(screenText(root)).toContain('🔥 4 — keep it going!');
+});
+
+test('turning Show Hints off hides the hint button', async () => {
+  const root = await renderApp();
+  // The wrapper stays in the tree when hidden; count what it draws.
+  const hint = () => root.root.findAll(n => n.props.accessibilityLabel === 'Hint' && n.type !== HintButton);
+  expect(hint().length).toBeGreaterThan(0);
+  await tap(root.root.find(n => n.props.accessibilityLabel === 'Settings' && n.props.onPress));
+  const toggle = root.root.find(n => n.props.onValueChange && n.props.accessibilityLabel === 'Show Hints');
+  await ReactTestRenderer.act(async () => toggle.props.onValueChange(false));
+  await settle();
+  await tap(root.root.find(n => n.props.accessibilityLabel === 'Close settings' && n.props.onPress));
+  expect(hint()).toHaveLength(0);
+  expect((await saved()).settings.hints).toBe(false);
 });

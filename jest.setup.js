@@ -46,7 +46,12 @@ jest.mock('react-native-google-mobile-ads', () => {
     RewardedAdEventType: { LOADED: 'rewarded_loaded', EARNED_REWARD: 'earned' },
     InterstitialAd: { createForAdRequest: () => fakeAd() },
     RewardedAd: { createForAdRequest: () => fakeAd() },
-    BannerAdSize: { ANCHORED_ADAPTIVE_BANNER: 'ANCHORED_ADAPTIVE_BANNER' },
+    BannerAdSize: { BANNER: 'BANNER' },
     MaxAdContentRating: { G: 'G' },
   };
 });
+
+jest.mock('react-native-webview', () => ({ WebView: 'WebView' }));
+
+// The theme's moving particles are decoration: their endless loops are left out.
+jest.mock('./src/ThemeFx', () => () => null);

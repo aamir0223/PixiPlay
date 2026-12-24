@@ -1,6 +1,8 @@
-// The first screen: one card per game, plus coins and settings.
-import React, { useState } from 'react';
+// The first screen: a welcome banner, one card per game, and tabs for all
+// games, achievements and the player's profile.
+import React, { useEffect, useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StatusBar,
@@ -10,544 +12,389 @@ import {
 } from 'react-native';
 import { Text } from './text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  Background,
-  Button,
-  CoinPill,
-  SettingsPanel,
-  THEMES,
-  shared,
-} from './ui';
+import { Background, Button, CoinPill, THEMES, shared } from './ui';
+import { SettingsPanel } from './SettingsPage';
 import { totalStars } from './themes';
-import { Character } from './dressup/art';
-import { LogoMark } from './brand';
+import { payRewards } from './achievements';
+import AchievementsPage from './AchievementsPage';
+import ProfilePage from './ProfilePage';
 import { FreeCoinsButton, HomeBanner } from './ads';
-import Svg, {
-  ClipPath,
-  Defs,
-  Ellipse,
-  LinearGradient,
-  Rect,
-  Stop,
-} from 'react-native-svg';
+import { NAVY } from './premium';
+import { Icon } from './designIcons';
+import { PICTURE_FOR } from './pictures';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { skin, skinned } from './skin';
 
-const TILE = 86;
+// Home screen artwork: the banner and first four cards come from the design;
+// the rest are drawn by tools/art/make_art.py.
+// The curved card is two pictures: a glass pane tinted to the theme, and the
+// art, rim and shadow on top of it.
+const BANNER = require('./art/bannerFront.png');
+const BANNER_GLASS = require('./art/bannerGlass.png');
+const ASTRONAUT = require('./art/astronautBadge.png');
+const ASTRONAUT_SIZE = 180;
+const LOGO = require('./art/logo.png');
 
-// The app-icon style tile behind each game's picture: a rounded square with
-// a two-color gradient, a soft shine at the top and a thin light edge.
-function IconTile({ colors, id, children }) {
-  return (
-    <View style={[styles.tile, { backgroundColor: colors[1] }]}>
-      <Svg width={TILE} height={TILE} style={styles.tileArt}>
-        <Defs>
-          <LinearGradient id={`bg${id}`} x1="0" y1="0" x2="0.4" y2="1">
-            <Stop offset="0" stopColor={colors[0]} />
-            <Stop offset="1" stopColor={colors[1]} />
-          </LinearGradient>
-          <LinearGradient id={`sh${id}`} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#ffffff" stopOpacity="0.38" />
-            <Stop offset="1" stopColor="#ffffff" stopOpacity="0" />
-          </LinearGradient>
-          <ClipPath id={`cl${id}`}>
-            <Rect x={0} y={0} width={TILE} height={TILE} rx={24} />
-          </ClipPath>
-        </Defs>
-        <Rect
-          x={0}
-          y={0}
-          width={TILE}
-          height={TILE}
-          rx={24}
-          fill={`url(#bg${id})`}
-        />
-        <Ellipse
-          cx={TILE / 2}
-          cy={TILE * 0.12}
-          rx={TILE * 0.62}
-          ry={TILE * 0.36}
-          fill={`url(#sh${id})`}
-          clipPath={`url(#cl${id})`}
-        />
-        <Rect
-          x={1}
-          y={1}
-          width={TILE - 2}
-          height={TILE - 2}
-          rx={23}
-          fill="none"
-          stroke="#ffffff"
-          strokeOpacity={0.35}
-          strokeWidth={1.5}
-        />
-      </Svg>
-      {children}
-    </View>
-  );
-}
+// Tab id, label and icon.
+const TABS = [
+  ['home', 'Home', 'home'],
+  ['games', 'Games', 'games'],
+  ['achievements', 'Achievements', 'trophy'],
+  ['profile', 'Profile', 'profile'],
+];
 
-const TILES = {
-  'Board Race': ['#ffffff', '#d8d0ea'],
-  'Bubble Shooter': ['#3446a8', '#18205e'],
-  'Color Sort': ['#8a5cff', '#4a23c9'],
-  'Block Fit': ['#2c3a66', '#121a38'],
-  Snake: ['#8fdcff', '#2f8fe0'],
-  'Merge Numbers': ['#ffd77a', '#f59a2a'],
-  'Space Dodge': ['#3a1f80', '#0b0626'],
-  'Memory Match': ['#ff9cbc', '#e04d7c'],
-  Sudoku: ['#ffffff', '#d5dcef'],
-  'Dots & Boxes': ['#fff6dc', '#efd396'],
-  'Tile Slide': ['#46dcb9', '#14937a'],
-  'Pixel Logic': ['#ffffff', '#e0d6f5'],
-  Crossword: ['#5d78ff', '#2a3bcc'],
-  'Word Search': ['#ffe27a', '#f0a21f'],
-  'Time Twin': ['#c4f59a', '#3b9f4f'],
-  'Seesaw Balance': ['#8fe3ff', '#7a5cff'],
-  'Number Pop': ['#b3ecff', '#4fb2ee'],
-  'Dress Up': ['#ffe0ee', '#ff95c2'],
-};
+const KINDS = ['All', 'Racing', 'Puzzle', 'Arcade', 'Brain', 'Board', 'Words'];
 
-// A tiny picture of each game for its card.
-function ColorSortIcon({ theme }) {
-  const tubes = [
-    [0, 1, 0],
-    [1, 2, 1],
-    [2, 0],
+function gameList(progress) {
+  return [
+    {
+      screen: 'turbo',
+      kind: 'Racing',
+      title: 'Turbo Ridge',
+      line: 'Race, drift and boost in 3D tracks',
+      info: '3D Racing',
+    },
+    {
+      screen: 'ludo',
+      kind: 'Board',
+      title: 'Board Race',
+      line: 'Roll the dice and race your tokens home',
+      info: '2–4 Players',
+    },
+    {
+      screen: 'bubble',
+      kind: 'Arcade',
+      title: 'Bubble Shooter',
+      line: 'Aim, shoot and pop 3 of a color',
+      info: `Level ${progress.bubble.levels.unlocked}  ·  ★ ${totalStars(
+        progress.bubble.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'colorsort',
+      kind: 'Puzzle',
+      title: 'Color Sort',
+      line: 'Pour the colors until every bottle holds one',
+      info: `Level ${progress.levelNumber}  ·  ★ ${totalStars(progress.stars)}`,
+    },
+    {
+      screen: 'blockfit',
+      kind: 'Puzzle',
+      title: 'Block Fit',
+      line: 'Fit the shapes, clear full rows and columns',
+      info: `Level ${progress.blockfit.levels.unlocked}  ·  ★ ${totalStars(
+        progress.blockfit.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'snake',
+      kind: 'Arcade',
+      title: 'Snake',
+      line: "Eat apples, grow long and don't crash",
+      info: `Level ${progress.snake.levels.unlocked}  ·  ★ ${totalStars(
+        progress.snake.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'merge',
+      kind: 'Puzzle',
+      title: 'Merge Numbers',
+      line: 'Swipe and merge equal tiles to reach the goal',
+      info: `Level ${progress.merge.levels.unlocked}  ·  ★ ${totalStars(
+        progress.merge.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'space',
+      kind: 'Arcade',
+      title: 'Space Dodge',
+      line: 'Drag the spaceship and dodge the falling rocks',
+      info: `Level ${progress.space.levels.unlocked}  ·  ★ ${totalStars(
+        progress.space.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'memory',
+      kind: 'Brain',
+      title: 'Memory Match',
+      line: 'Turn over cards and find the pairs',
+      info: `Level ${progress.memory.levels.unlocked}  ·  ★ ${totalStars(
+        progress.memory.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'sudoku',
+      kind: 'Brain',
+      title: 'Sudoku',
+      line: 'Each number once in every row, column and box',
+      info: `Level ${progress.sudoku.levels.unlocked}  ·  ★ ${totalStars(
+        progress.sudoku.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'dots',
+      kind: 'Board',
+      title: 'Dots & Boxes',
+      line: 'Draw lines and claim the most boxes: 2 players or vs computer',
+      info: '2 Players',
+    },
+    {
+      screen: 'tileslide',
+      kind: 'Puzzle',
+      title: 'Tile Slide',
+      line: 'Slide the numbered tiles back into order',
+      info: `Level ${progress.tileslide.levels.unlocked}  ·  ★ ${totalStars(
+        progress.tileslide.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'pixel',
+      kind: 'Brain',
+      title: 'Pixel Logic',
+      line: 'Use the number clues to reveal a picture',
+      info: `Level ${progress.pixel.levels.unlocked}  ·  ★ ${totalStars(
+        progress.pixel.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'crossword',
+      kind: 'Words',
+      title: 'Crossword',
+      line: 'Read the clues and fill in the words',
+      info: `Level ${progress.crossword.levels.unlocked}  ·  ★ ${totalStars(
+        progress.crossword.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'wordsearch',
+      kind: 'Words',
+      title: 'Word Search',
+      line: 'Slide over the letters to find hidden words',
+      info: `Level ${progress.wordsearch.levels.unlocked}  ·  ★ ${totalStars(
+        progress.wordsearch.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'timetwin',
+      kind: 'Puzzle',
+      title: 'Time Twin',
+      line: 'Team up with your past self to reach the exit',
+      info: `Level ${progress.timetwin.levels.unlocked}  ·  ★ ${totalStars(
+        progress.timetwin.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'seesaw',
+      kind: 'Brain',
+      title: 'Seesaw Balance',
+      line: 'Place the weights to balance the seesaw',
+      info: `Level ${progress.seesaw.levels.unlocked}  ·  ★ ${totalStars(
+        progress.seesaw.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'pop',
+      kind: 'Brain',
+      title: 'Number Pop',
+      line: 'Pop the balloon with the right answer',
+      info: `Level ${progress.pop.levels.unlocked}  ·  ★ ${totalStars(
+        progress.pop.levels.stars,
+      )}`,
+    },
+    {
+      screen: 'dressup',
+      kind: 'Arcade',
+      title: 'Dress Up',
+      line: 'Pick the right clothes for every place',
+      info: `Level ${progress.dressup.levels.unlocked}  ·  ★ ${totalStars(
+        progress.dressup.levels.stars,
+      )}`,
+    },
   ];
-  return (
-    <View style={styles.icon}>
-      {tubes.map((t, i) => (
-        <View key={i} style={styles.miniTube}>
-          {t.map((c, j) => (
-            <View
-              key={j}
-              style={[styles.miniLayer, { backgroundColor: theme.colors[c] }]}
-            />
-          ))}
-        </View>
-      ))}
-    </View>
-  );
 }
 
-function BlockFitIcon({ theme }) {
-  const cells = [
-    [0, 0, 1],
-    [0, 1, 1],
-    [1, 0, 2],
-    [2, 0, 2],
-    [2, 1, 2],
-    [1, 2, 3],
-    [2, 2, 3],
-  ];
+// The welcome banner at the top of the home tab. Its words and button are part
+// of the picture, so an invisible button lies over the drawn one.
+function Welcome({ onPress }) {
   return (
-    <View style={[styles.icon, styles.miniGrid]}>
-      {cells.map(([r, c, color]) => (
-        <View
-          key={`${r}-${c}`}
-          style={[
-            styles.miniCell,
-            { left: c * 17, top: r * 17, backgroundColor: theme.colors[color] },
-          ]}
-        />
-      ))}
-    </View>
-  );
-}
-
-function TileSlideIcon({ theme }) {
-  const nums = [1, 2, 3, 4, 5, 6, 7, 0, 8];
-  return (
-    <View style={[styles.icon, styles.miniGrid]}>
-      {nums.map((v, i) =>
-        v ? (
-          <View
-            key={v}
-            style={[
-              styles.miniCell,
-              styles.miniTile,
-              {
-                left: (i % 3) * 17,
-                top: Math.floor(i / 3) * 17,
-                backgroundColor: theme.colors[Math.floor((v - 1) / 3)],
-              },
-            ]}
-          >
-            <Text style={styles.miniNum}>{v}</Text>
-          </View>
-        ) : null,
-      )}
-    </View>
-  );
-}
-
-function MergeIcon({ theme }) {
-  const tiles = [
-    [0, 0, 2],
-    [0, 1, 4],
-    [1, 0, 8],
-    [1, 1, 16],
-  ];
-  return (
-    <View style={[styles.icon, styles.mergeIcon]}>
-      {tiles.map(([r, c, v]) => (
-        <View
-          key={v}
-          style={[
-            styles.mergeTile,
-            {
-              left: c * 26,
-              top: r * 26,
-              backgroundColor:
-                theme.colors[(Math.log2(v) - 1) % theme.colors.length],
-            },
-          ]}
-        >
-          <Text style={styles.mergeNum}>{v}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function PixelIcon({ theme }) {
-  // A little heart, as in the first level.
-  const rows = ['.#.#.', '#####', '#####', '.###.', '..#..'];
-  return (
-    <View style={[styles.icon, styles.miniGrid]}>
-      {rows
-        .join('')
-        .split('')
-        .map((ch, i) => (
-          <View
-            key={i}
-            style={[
-              styles.pixelCell,
-              { left: (i % 5) * 10.2, top: Math.floor(i / 5) * 10.2 },
-              ch === '#'
-                ? { backgroundColor: theme.colors[0] }
-                : styles.pixelEmpty,
-            ]}
-          />
-        ))}
-    </View>
-  );
-}
-
-function SudokuIcon({ theme }) {
-  const nums = ['1', '', '3', '', '2', '', '4', '', '5'];
-  return (
-    <View style={[styles.icon, styles.sudokuIcon, { borderColor: theme.text }]}>
-      {nums.map((v, i) => (
-        <View
-          key={i}
-          style={[
-            styles.sudokuCell,
-            { left: (i % 3) * 16, top: Math.floor(i / 3) * 16 },
-          ]}
-        >
-          <Text
-            style={[
-              styles.sudokuNum,
-              { color: i === 4 ? theme.colors[0] : theme.text },
-            ]}
-          >
-            {v}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function CrosswordIcon() {
-  // CAT across, COW down.
-  const rows = ['CAT', 'O..', 'W..'];
-  return (
-    <View style={[styles.icon, styles.miniGrid]}>
-      {rows
-        .join('')
-        .split('')
-        .map((ch, i) =>
-          ch === '.' ? null : (
-            <View
-              key={i}
-              style={[
-                styles.miniCell,
-                styles.miniTile,
-                styles.crossCell,
-                { left: (i % 3) * 17, top: Math.floor(i / 3) * 17 },
-              ]}
-            >
-              <Text style={styles.miniNum}>{ch}</Text>
-            </View>
-          ),
-        )}
-    </View>
-  );
-}
-
-function WordSearchIcon() {
-  // FOX hidden in a tiny grid, circled.
-  const rows = ['SUN', 'FOX', 'PIG'];
-  return (
-    <View style={[styles.icon, styles.miniGrid, styles.wsPanel]}>
-      <View style={styles.wsPill} />
-      {rows
-        .join('')
-        .split('')
-        .map((ch, i) => (
-          <View
-            key={i}
-            style={[
-              styles.miniCell,
-              styles.miniTile,
-              styles.wsCell,
-              { left: (i % 3) * 17, top: Math.floor(i / 3) * 17 },
-            ]}
-          >
-            <Text style={styles.miniNum}>{ch}</Text>
-          </View>
-        ))}
-    </View>
-  );
-}
-
-function TimeTwinIcon() {
-  // You, your ghost, a plate and a door.
-  return (
-    <View style={[styles.icon, styles.miniGrid, styles.wsPanel]}>
-      <View style={styles.ttDoor} />
-      <View style={styles.ttPlate} />
-      <View style={styles.ttGhost} />
-      <View style={styles.ttPlayer} />
-    </View>
-  );
-}
-
-function SeesawIcon() {
-  // A tilted beam on a post, with two weights.
-  return (
-    <View style={[styles.icon, styles.miniGrid, styles.seesawIcon]}>
-      <View style={styles.seesawPost} />
-      <View style={styles.seesawBeam}>
-        <View style={[styles.seesawBlock, styles.seesawLeft]}>
-          <Text style={styles.miniNum}>3</Text>
-        </View>
-        <View style={[styles.seesawBlock, styles.seesawRight]}>
-          <Text style={styles.miniNum}>2</Text>
-        </View>
-      </View>
-    </View>
-  );
-}
-
-function SpaceIcon() {
-  return (
-    <View style={[styles.icon, styles.spaceIcon]}>
-      <View
-        style={[styles.spaceRock, { left: 4, top: 2, width: 16, height: 16 }]}
+    <View style={styles.hero}>
+      <Image
+        source={BANNER_GLASS}
+        style={[styles.heroArt, styles.heroGlass]}
+        tintColor={skin()?.card ?? NAVY.card}
       />
-      <View
-        style={[styles.spaceRock, { left: 34, top: 10, width: 12, height: 12 }]}
+      <Image
+        source={BANNER}
+        style={styles.heroArt}
+        accessibilityLabel="Let's Play and Learn! Explore amazing games and have fun!"
       />
-      <Text style={styles.spaceShip}>🚀</Text>
-    </View>
-  );
-}
-
-const ICON_OUTFIT = {
-  hair: { id: 'ponytail', color: '#6b3e26' },
-  top: { id: 'gown', color: '#ff8fb1' },
-  bottom: { id: 'skirt', color: '#ff8fb1' },
-  shoes: { id: 'partyshoes', color: '#8b5cf6' },
-  extra: { id: 'tiara', color: '#ffcf3f' },
-};
-
-function DressIcon() {
-  return (
-    <View style={styles.icon}>
-      <Character girl outfit={ICON_OUTFIT} size={60} />
-    </View>
-  );
-}
-
-function PopIcon() {
-  return (
-    <View style={[styles.icon, styles.popIcon]}>
-      {[
-        ['#ff5c7a', 0, 8, '7'],
-        ['#4fc3f7', 20, 0, '5'],
-        ['#7bd88f', 40, 10, '9'],
-      ].map(([color, left, top, n]) => (
-        <View
-          key={n}
-          style={[styles.popBalloon, { backgroundColor: color, left, top }]}
-        >
-          <Text style={styles.popNum}>{n}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function DotsIcon() {
-  const at = [0, 22, 44];
-  return (
-    <View style={[styles.icon, styles.dotsIcon]}>
-      <View
-        style={[
-          styles.dotsBox,
-          { left: 3, top: 3, backgroundColor: '#ff5c7a' },
-        ]}
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel="Start Playing"
+        style={({ pressed }) => [styles.heroHit, pressed && styles.heroHitOn]}
       />
-      <View
-        style={[
-          styles.dotsBox,
-          { left: 25, top: 25, backgroundColor: '#4fc3f7' },
-        ]}
-      />
-      {at.map(y =>
-        at.map(x => (
-          <View
-            key={`${x}-${y}`}
-            style={[styles.dotsDot, { left: x, top: y }]}
-          />
-        )),
-      )}
     </View>
   );
 }
 
-function SnakeIcon() {
-  const body = [
-    [0, 30],
-    [12, 30],
-    [24, 30],
-    [24, 18],
-    [36, 18],
-  ];
-  return (
-    <View style={[styles.icon, styles.snakeIcon]}>
-      {body.map(([x, y], i) => (
-        <View
-          key={i}
-          style={[
-            styles.snakeSeg,
-            { left: x, top: y },
-            i === body.length - 1 && styles.snakeHead,
-          ]}
-        />
-      ))}
-      <Text style={styles.snakeApple}>🍎</Text>
-    </View>
-  );
+// The little picture in front of a card's tag.
+function tagIcon(screen) {
+  if (screen === 'turbo') {
+    return 'racing';
+  }
+  return screen === 'ludo' || screen === 'dots' ? 'players' : 'level';
 }
 
-function MemoryIcon() {
-  return (
-    <View style={[styles.icon, styles.memoryIcon]}>
-      {['🐶', '?', '?', '🐶'].map((c, i) => (
-        <View
-          key={i}
-          style={[
-            styles.memoryCard,
-            c === '?' ? styles.memoryBack : styles.memoryFace,
-          ]}
-        >
-          <Text style={c === '?' ? styles.memoryQ : styles.memoryEmoji}>
-            {c}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function BubbleIcon() {
-  const balls = [
-    ['#ff5c7a', 0, 0],
-    ['#ff5c7a', 16, 0],
-    ['#4fc3f7', 32, 0],
-    ['#ffd84d', 8, 14],
-    ['#4fc3f7', 24, 14],
-    ['#ff5c7a', 16, 40],
-  ];
-  return (
-    <View style={[styles.icon, styles.bubbleIcon]}>
-      {balls.map(([color, left, top], i) => (
-        <View
-          key={i}
-          style={[styles.bubbleBall, { backgroundColor: color, left, top }]}
-        />
-      ))}
-    </View>
-  );
-}
-
-function LudoIcon() {
-  const colors = ['#ef4b5a', '#3fbf5a', '#3d8ef0', '#f3c021'];
-  return (
-    <View style={[styles.icon, styles.ludoIcon]}>
-      {colors.map(c => (
-        <View key={c} style={[styles.ludoCorner, { backgroundColor: c }]}>
-          <View style={styles.ludoToken} />
-        </View>
-      ))}
-      <View style={styles.ludoDice}>
-        {[
-          [0.25, 0.25],
-          [0.75, 0.25],
-          [0.5, 0.5],
-          [0.25, 0.75],
-          [0.75, 0.75],
-        ].map(([x, y], i) => (
-          <View
-            key={i}
-            style={[styles.ludoPip, { left: x * 24 - 2.5, top: y * 24 - 2.5 }]}
-          />
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function GameCard({ title, line, info, theme, onPress, children }) {
+function GameCard({ screen, title, line, info, onPress }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={title}
-      style={({ pressed }) => [
-        styles.card,
-        { backgroundColor: theme.button, opacity: pressed ? 0.8 : 1 },
-      ]}
+      style={({ pressed }) => [styles.card, pressed && styles.sunk]}
     >
-      <IconTile
-        colors={TILES[title] ?? ['#ffffff', '#dddddd']}
-        id={title.replace(/[^A-Za-z]/g, '')}
-      >
-        {children}
-      </IconTile>
-      <View style={styles.cardText}>
-        <Text
-          style={[styles.cardTitle, { color: theme.text }]}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-        >
+      <Image source={PICTURE_FOR[screen]} style={styles.picture} />
+      <View style={styles.cardBody}>
+        <Text style={styles.cardTitle} numberOfLines={1} adjustsFontSizeToFit>
           {title}
         </Text>
-        <Text style={[styles.cardLine, { color: theme.muted }]}>{line}</Text>
-        <Text style={[styles.cardInfo, { color: theme.text }]}>{info}</Text>
+        <Text style={styles.cardLine} numberOfLines={3}>
+          {line}
+        </Text>
+        <View style={styles.cardFoot}>
+          <View style={styles.badge}>
+            <Icon name={tagIcon(screen)} size={13} color={NAVY.gold} />
+            <Text
+              style={styles.cardInfo}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {info}
+            </Text>
+          </View>
+          <Svg width={30} height={30} viewBox="0 0 30 30">
+            <Circle cx={15} cy={15} r={15} fill={NAVY.lilac} />
+            <Path d="M12 9 L21 15 L12 21 Z" fill="#4a1fb0" />
+          </Svg>
+        </View>
       </View>
     </Pressable>
   );
 }
 
-export default function Home({ progress, setProgress, onOpen }) {
+function Games({ games, onOpen }) {
+  return (
+    <View style={styles.list}>
+      {games.map(g => (
+        <GameCard key={g.screen} {...g} onPress={() => onOpen(g.screen)} />
+      ))}
+    </View>
+  );
+}
+
+function SectionTitle({ title, icon, action, onAction }) {
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionName}>
+        {icon && <Icon name="racing" size={30} color={NAVY.secondary} />}
+        <Text style={styles.sectionTitle}>{title}</Text>
+      </View>
+      {action && (
+        <Pressable
+          onPress={onAction}
+          accessibilityRole="button"
+          accessibilityLabel={action}
+          hitSlop={10}
+        >
+          <Text style={styles.sectionAction}>{action} →</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// The Games tab: a row of kinds and the matching games.
+function GamesPage({ games, onOpen }) {
+  const [kind, setKind] = useState('All');
+  const found = games.filter(g => kind === 'All' || g.kind === kind);
+  return (
+    <>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chipRow}
+        contentContainerStyle={styles.chips}
+      >
+        {KINDS.map(k => (
+          <Pressable
+            key={k}
+            onPress={() => setKind(k)}
+            accessibilityRole="button"
+            accessibilityLabel={`Show ${k}`}
+            accessibilityState={{ selected: k === kind }}
+            style={[styles.chip, k === kind && styles.chipOn]}
+          >
+            <Icon name={k.toLowerCase()} size={19} />
+            <Text style={styles.chipText}>{k}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <Games games={found} onOpen={onOpen} />
+    </>
+  );
+}
+
+function TabBar({ tab, onTab }) {
+  return (
+    <View style={[styles.tabs, skin() && { backgroundColor: skin().nav }]}>
+      {TABS.map(([id, label, icon]) => {
+        const on = id === tab;
+        return (
+          <Pressable
+            key={id}
+            onPress={() => onTab(id)}
+            accessibilityRole="tab"
+            accessibilityLabel={`${label} tab`}
+            accessibilityState={{ selected: on }}
+            style={[styles.tab, on && styles.tabOn]}
+          >
+            <Icon name={icon} color={on ? '#ffffff' : NAVY.soft} size={26} />
+            <Text
+              style={[styles.tabText, on && styles.tabTextOn]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+            >
+              {label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export default function Home({
+  progress,
+  setProgress,
+  onOpen,
+  tab = 'home',
+  onTab = () => {},
+}) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const [showSettings, setShowSettings] = useState(false);
+  const games = gameList(progress);
+
+  // Coins for goals finished while playing are added on the way back here.
+  useEffect(() => {
+    setProgress?.(payRewards);
+  }, [progress, setProgress]);
+
+  // The picture pinned behind a tab's list, and its height for that width.
+  // The Games page keeps the astronaut waiting behind its cards.
+  const art = tab === 'games';
 
   return (
     <View
@@ -563,20 +410,11 @@ export default function Home({ progress, setProgress, onOpen }) {
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
       <View style={shared.header}>
-        <View style={styles.brand}>
-          <LogoMark size={50} />
-          <View>
-            <Text
-              style={[shared.title, { color: theme.text }]}
-              accessibilityLabel="PixiPlay"
-            >
-              Pixi<Text style={styles.brandPlay}>Play</Text>
-            </Text>
-            <Text style={[shared.sub, { color: theme.muted }]}>
-              Pick a game
-            </Text>
-          </View>
-        </View>
+        <Image
+          source={LOGO}
+          style={styles.logo}
+          accessibilityLabel="PixiPlay"
+        />
         <View style={shared.headerButtons}>
           <CoinPill coins={progress.coins} theme={theme} />
           <Button
@@ -589,218 +427,62 @@ export default function Home({ progress, setProgress, onOpen }) {
         </View>
       </View>
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-      >
-        <FreeCoinsButton setProgress={setProgress} theme={theme} />
-        <View style={styles.list}>
-          <GameCard
-            title="Board Race"
-            line="Roll the dice and race your tokens home"
-            info="2–4 players"
-            theme={theme}
-            onPress={() => onOpen('ludo')}
-          >
-            <LudoIcon />
-          </GameCard>
-          <GameCard
-            title="Bubble Shooter"
-            line="Aim, shoot and pop 3 of a color"
-            info={`Level ${progress.bubble.levels.unlocked}  ·  ★ ${totalStars(
-              progress.bubble.levels.stars,
-            )}`}
-            theme={theme}
-            onPress={() => onOpen('bubble')}
-          >
-            <BubbleIcon />
-          </GameCard>
-          <GameCard
-            title="Color Sort"
-            line="Pour the colors until every bottle holds one"
-            info={`Level ${progress.levelNumber}  ·  ★ ${totalStars(
-              progress.stars,
-            )}`}
-            theme={theme}
-            onPress={() => onOpen('colorsort')}
-          >
-            <ColorSortIcon theme={theme} />
-          </GameCard>
-          <GameCard
-            title="Block Fit"
-            line="Fit the shapes, clear full rows and columns"
-            info={`Level ${
-              progress.blockfit.levels.unlocked
-            }  ·  ★ ${totalStars(progress.blockfit.levels.stars)}`}
-            theme={theme}
-            onPress={() => onOpen('blockfit')}
-          >
-            <BlockFitIcon theme={theme} />
-          </GameCard>
-          <GameCard
-            title="Snake"
-            line="Eat apples, grow long and don't crash"
-            info={`Level ${progress.snake.levels.unlocked}  ·  ★ ${totalStars(
-              progress.snake.levels.stars,
-            )}`}
-            theme={theme}
-            onPress={() => onOpen('snake')}
-          >
-            <SnakeIcon />
-          </GameCard>
-          <GameCard
-            title="Merge Numbers"
-            line="Swipe and merge equal tiles to reach the goal"
-            info={`Level ${progress.merge.levels.unlocked}  ·  ★ ${totalStars(
-              progress.merge.levels.stars,
-            )}`}
-            theme={theme}
-            onPress={() => onOpen('merge')}
-          >
-            <MergeIcon theme={theme} />
-          </GameCard>
-          <GameCard
-            title="Space Dodge"
-            line="Drag the spaceship and dodge the falling rocks"
-            info={`Level ${progress.space.levels.unlocked}  ·  ★ ${totalStars(
-              progress.space.levels.stars,
-            )}`}
-            theme={theme}
-            onPress={() => onOpen('space')}
-          >
-            <SpaceIcon />
-          </GameCard>
-          <GameCard
-            title="Memory Match"
-            line="Turn over cards and find the pairs"
-            info={`Level ${progress.memory.levels.unlocked}  ·  ★ ${totalStars(
-              progress.memory.levels.stars,
-            )}`}
-            theme={theme}
-            onPress={() => onOpen('memory')}
-          >
-            <MemoryIcon />
-          </GameCard>
-          <GameCard
-            title="Sudoku"
-            line="Each number once in every row, column and box"
-            info={`Level ${progress.sudoku.levels.unlocked}  ·  ★ ${totalStars(
-              progress.sudoku.levels.stars,
-            )}`}
-            theme={theme}
-            onPress={() => onOpen('sudoku')}
-          >
-            <SudokuIcon theme={theme} />
-          </GameCard>
-          <GameCard
-            title="Dots & Boxes"
-            line="Draw lines and claim the most boxes: 2 players or vs computer"
-            info={`2 players  ·  ${
-              progress.dots.wins[0] +
-              progress.dots.wins[1] +
-              progress.dots.draws
-            } played`}
-            theme={theme}
-            onPress={() => onOpen('dots')}
-          >
-            <DotsIcon />
-          </GameCard>
-          <GameCard
-            title="Tile Slide"
-            line="Slide the numbered tiles back into order"
-            info={`Level ${
-              progress.tileslide.levels.unlocked
-            }  ·  ★ ${totalStars(progress.tileslide.levels.stars)}`}
-            theme={theme}
-            onPress={() => onOpen('tileslide')}
-          >
-            <TileSlideIcon theme={theme} />
-          </GameCard>
-          <GameCard
-            title="Pixel Logic"
-            line="Use the number clues to reveal a picture"
-            info={`Level ${progress.pixel.levels.unlocked}  ·  ★ ${totalStars(
-              progress.pixel.levels.stars,
-            )}`}
-            theme={theme}
-            onPress={() => onOpen('pixel')}
-          >
-            <PixelIcon theme={theme} />
-          </GameCard>
-          <GameCard
-            title="Crossword"
-            line="Read the clues and fill in the words"
-            info={`Level ${
-              progress.crossword.levels.unlocked
-            }  ·  ★ ${totalStars(progress.crossword.levels.stars)}`}
-            theme={theme}
-            onPress={() => onOpen('crossword')}
-          >
-            <CrosswordIcon />
-          </GameCard>
-          <GameCard
-            title="Word Search"
-            line="Slide over the letters to find hidden words"
-            info={`Level ${
-              progress.wordsearch.levels.unlocked
-            }  ·  ★ ${totalStars(progress.wordsearch.levels.stars)}`}
-            theme={theme}
-            onPress={() => onOpen('wordsearch')}
-          >
-            <WordSearchIcon />
-          </GameCard>
-          <GameCard
-            title="Time Twin"
-            line="Team up with your past self to reach the exit"
-            info={`Level ${
-              progress.timetwin.levels.unlocked
-            }  ·  ★ ${totalStars(progress.timetwin.levels.stars)}`}
-            theme={theme}
-            onPress={() => onOpen('timetwin')}
-          >
-            <TimeTwinIcon />
-          </GameCard>
-          <GameCard
-            title="Seesaw Balance"
-            line="Place the weights to balance the seesaw"
-            info={`Level ${progress.seesaw.levels.unlocked}  ·  ★ ${totalStars(
-              progress.seesaw.levels.stars,
-            )}`}
-            theme={theme}
-            onPress={() => onOpen('seesaw')}
-          >
-            <SeesawIcon />
-          </GameCard>
-          <GameCard
-            title="Number Pop"
-            line="Pop the balloon with the right answer"
-            info={`Level ${progress.pop.levels.unlocked}  ·  ★ ${totalStars(
-              progress.pop.levels.stars,
-            )}`}
-            theme={theme}
-            onPress={() => onOpen('pop')}
-          >
-            <PopIcon />
-          </GameCard>
-          <GameCard
-            title="Dress Up"
-            line="Pick the right clothes for every place"
-            info={`Level ${progress.dressup.levels.unlocked}  ·  ★ ${totalStars(
-              progress.dressup.levels.stars,
-            )}`}
-            theme={theme}
-            onPress={() => onOpen('dressup')}
-          >
-            <DressIcon />
-          </GameCard>
-        </View>
+      <View style={styles.scroll}>
+        {/* The picture stays put while the cards scroll over it. */}
+        {art && (
+          <View style={styles.backdrop} pointerEvents="none">
+            <Image source={ASTRONAUT} style={styles.backdropArt} />
+          </View>
+        )}
+        <ScrollView
+          key={tab}
+          style={styles.scroll}
+          contentContainerStyle={[
+            styles.scrollContent,
+            // Room to scroll the last cards clear of the picture.
+            art && { paddingBottom: ASTRONAUT_SIZE },
+          ]}
+        >
+          {tab === 'home' && (
+            <>
+              <Welcome onPress={() => onTab('games')} />
+              <SectionTitle
+                icon
+                title="All Games"
+                action="See All"
+                onAction={() => onTab('games')}
+              />
+              <Games games={games.slice(0, 4)} onOpen={onOpen} />
+              <FreeCoinsButton setProgress={setProgress} theme={theme} />
+              <Games games={games.slice(4)} onOpen={onOpen} />
+              <Text style={[styles.footnote, { color: theme.muted }]}>
+                Coins, sound and themes are shared by every game.
+              </Text>
+            </>
+          )}
+          {tab === 'games' && <GamesPage games={games} onOpen={onOpen} />}
+          {tab === 'achievements' && <AchievementsPage progress={progress} />}
+          {tab === 'profile' && (
+            <ProfilePage
+              progress={progress}
+              setProgress={setProgress}
+              theme={theme}
+              games={games}
+              onAchievements={() => onTab('achievements')}
+              onSettings={() => setShowSettings(true)}
+            />
+          )}
+        </ScrollView>
+      </View>
 
-        <Text style={[styles.footnote, { color: theme.muted }]}>
-          Coins, sound and themes are shared by every game.
-        </Text>
-      </ScrollView>
+      {/* Leaves peeping over the bottom of the screen. */}
+      <View style={styles.leaves} pointerEvents="none"></View>
 
-      <HomeBanner />
+      {/* Space around the ad so tab taps don't land on it by mistake. */}
+      <View style={styles.adGap}>
+        <HomeBanner />
+      </View>
+      <TabBar tab={tab} onTab={onTab} />
 
       {showSettings && (
         <SettingsPanel
@@ -813,291 +495,160 @@ export default function Home({ progress, setProgress, onOpen }) {
   );
 }
 
-const styles = StyleSheet.create({
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  brandPlay: { color: '#ffd23f' },
-  // Two cards per row.
-  list: {
-    width: '100%',
-    maxWidth: 420,
-    paddingHorizontal: 20,
-    marginTop: 28,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 14,
-  },
-  card: {
-    width: '48%',
-    alignItems: 'center',
-    padding: 14,
-    paddingTop: 18,
-    borderRadius: 20,
-    gap: 12,
-  },
-  tile: {
-    width: TILE,
-    height: TILE,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-  },
-  tileArt: { position: 'absolute', left: 0, top: 0 },
-  cardText: { alignItems: 'center' },
-  cardTitle: { fontSize: 18, fontWeight: '800', textAlign: 'center' },
-  cardLine: { fontSize: 12, marginTop: 4, textAlign: 'center' },
-  cardInfo: {
-    fontSize: 13,
-    fontWeight: '700',
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  icon: {
-    width: 60,
-    height: 60,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-    gap: 5,
-  },
-  miniTube: {
-    width: 15,
-    height: 52,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.6)',
-    borderTopWidth: 0,
-    borderBottomLeftRadius: 8,
-    borderBottomRightRadius: 8,
-    overflow: 'hidden',
-    flexDirection: 'column-reverse',
-  },
-  miniLayer: { height: 12 },
-  miniGrid: { width: 51, height: 51 },
-  miniCell: { position: 'absolute', width: 15, height: 15, borderRadius: 3 },
-  miniTile: { alignItems: 'center', justifyContent: 'center' },
-  ludoIcon: {
-    width: 52,
-    height: 52,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 4,
-  },
-  ludoCorner: {
-    width: 24,
-    height: 24,
-    borderRadius: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ludoToken: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#fff',
-  },
-  ludoDice: {
-    position: 'absolute',
-    left: 14,
-    top: 14,
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 2,
-    borderColor: '#cfc8dc',
-    elevation: 4,
-  },
-  ludoPip: {
-    position: 'absolute',
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: '#2a1f45',
-  },
-  bubbleIcon: { width: 48, height: 56 },
-  bubbleBall: { position: 'absolute', width: 16, height: 16, borderRadius: 8 },
-  memoryIcon: { width: 56, flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
-  memoryCard: {
-    width: 26,
-    height: 26,
-    borderRadius: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  memoryFace: { backgroundColor: '#fffaf0' },
-  memoryBack: { backgroundColor: '#ff8fb1' },
-  memoryEmoji: { fontSize: 15 },
-  memoryQ: { fontSize: 14, fontWeight: '900', color: 'rgba(26,16,48,0.55)' },
-  snakeIcon: { width: 60, height: 46 },
-  snakeSeg: {
-    position: 'absolute',
-    width: 12,
-    height: 12,
-    borderRadius: 4,
-    backgroundColor: '#5fd36b',
-  },
-  snakeHead: { backgroundColor: '#3fae4c', borderRadius: 6 },
-  snakeApple: { position: 'absolute', left: 40, top: -2, fontSize: 16 },
-  dotsIcon: { width: 52, height: 52 },
-  dotsBox: {
-    position: 'absolute',
-    width: 20,
-    height: 20,
-    borderRadius: 3,
-    opacity: 0.8,
-  },
-  dotsDot: {
-    position: 'absolute',
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginLeft: -2,
-    marginTop: -2,
-    backgroundColor: '#fff',
-  },
-  popIcon: { width: 62, height: 56 },
-  popBalloon: {
-    position: 'absolute',
-    width: 22,
-    height: 26,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  popNum: { color: '#fff', fontSize: 13, fontWeight: '900' },
-  spaceIcon: { width: 52, height: 56 },
-  spaceRock: {
-    position: 'absolute',
-    borderRadius: 10,
-    backgroundColor: '#8b7d6b',
-    borderWidth: 1.5,
-    borderColor: '#5e5346',
-  },
-  spaceShip: {
-    position: 'absolute',
-    left: 12,
-    top: 24,
-    fontSize: 26,
-    transform: [{ rotate: '-45deg' }],
-  },
-  crossCell: { backgroundColor: '#f3f0ff' },
-  wsPanel: { backgroundColor: '#f3f0ff', borderRadius: 8, overflow: 'hidden' },
-  wsCell: { backgroundColor: 'transparent' },
-  seesawIcon: { backgroundColor: '#f3f0ff', borderRadius: 8, overflow: 'hidden' },
-  seesawPost: {
-    position: 'absolute',
-    left: 19,
-    top: 33,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 7,
-    borderRightWidth: 7,
-    borderBottomWidth: 14,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-    borderBottomColor: '#8d86b0',
-  },
-  seesawBeam: {
-    position: 'absolute',
-    left: 4,
-    top: 31,
-    width: 43,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: '#f2b400',
-    transform: [{ rotate: '-9deg' }],
-  },
-  seesawBlock: {
-    position: 'absolute',
-    bottom: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 4,
-  },
-  seesawLeft: { left: 2, width: 17, height: 17, backgroundColor: '#ff6b8b' },
-  seesawRight: { right: 2, width: 13, height: 13, backgroundColor: '#2fc4f0' },
-  ttDoor: {
-    position: 'absolute',
-    right: 5,
-    top: 6,
-    width: 9,
-    height: 39,
-    borderRadius: 4,
-    backgroundColor: '#ff5d8f',
-  },
-  ttPlate: {
-    position: 'absolute',
-    left: 6,
-    bottom: 6,
-    width: 15,
-    height: 15,
-    borderRadius: 8,
-    borderWidth: 3,
-    borderColor: '#2fc4f0',
-  },
-  ttGhost: {
-    position: 'absolute',
-    left: 4,
-    bottom: 4,
-    width: 19,
-    height: 19,
-    borderRadius: 10,
-    backgroundColor: '#4f8dff',
-    opacity: 0.55,
-  },
-  ttPlayer: {
-    position: 'absolute',
-    left: 22,
-    top: 9,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#6a3df0',
-    borderWidth: 2,
-    borderColor: '#ffffff',
-  },
-  wsPill: {
-    position: 'absolute',
-    left: 1,
-    top: 19,
-    width: 49,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#ff9fbf',
-  },
-  sudokuIcon: { width: 52, height: 52, borderWidth: 2, borderRadius: 4 },
-  sudokuCell: {
-    position: 'absolute',
-    width: 16,
-    height: 16,
-    borderWidth: 0.5,
-    borderColor: 'rgba(255,255,255,0.3)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sudokuNum: { fontSize: 11, fontWeight: '900' },
-  pixelCell: { position: 'absolute', width: 9, height: 9, borderRadius: 2 },
-  pixelEmpty: { backgroundColor: 'rgba(255,255,255,0.12)' },
-  mergeIcon: { width: 50, height: 50 },
-  mergeTile: {
-    position: 'absolute',
-    width: 24,
-    height: 24,
-    borderRadius: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mergeNum: { fontSize: 11, fontWeight: '900', color: '#1a1030' },
-  miniNum: { fontSize: 9, fontWeight: '900', color: '#1a1030' },
-  scroll: { alignSelf: 'stretch' },
-  scrollContent: { alignItems: 'center', flexGrow: 1 },
-  footnote: {
-    fontSize: 13,
-    marginTop: 'auto',
-    paddingTop: 20,
-    marginBottom: 24,
-    textAlign: 'center',
-    paddingHorizontal: 24,
-  },
-});
+const styles = skinned(
+  StyleSheet.create({
+    logo: { width: 104, height: 104, marginVertical: -6 },
+    scroll: { flex: 1, alignSelf: 'stretch' },
+    scrollContent: { alignItems: 'center', paddingBottom: 24 },
+    hero: { width: '100%', maxWidth: 440, marginTop: 8 },
+    heroGlass: { position: 'absolute', opacity: 0.62 },
+    heroArt: { width: '100%', height: undefined, aspectRatio: 852 / 475 },
+    heroHit: {
+      position: 'absolute',
+      left: '7%',
+      top: '70%',
+      width: '35%',
+      height: '17%',
+      borderRadius: 30,
+    },
+    heroHitOn: { backgroundColor: 'rgba(255,255,255,0.25)' },
+    sunk: { opacity: 0.75, transform: [{ scale: 0.96 }] },
+    section: {
+      width: '100%',
+      maxWidth: 440,
+      paddingHorizontal: 14,
+      marginTop: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    sectionTitle: {
+      color: '#ffffff',
+      fontSize: 20,
+      fontWeight: '800',
+      textShadowColor: 'rgba(0,0,0,0.85)',
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 4,
+    },
+    sectionAction: {
+      color: '#ffffff',
+      fontSize: 14,
+      fontWeight: '800',
+      textShadowColor: 'rgba(0,0,0,0.85)',
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 4,
+    },
+    list: {
+      width: '100%',
+      maxWidth: 440,
+      paddingHorizontal: 12,
+      marginTop: 10,
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      rowGap: 14,
+    },
+    card: {
+      width: '48.2%',
+      borderRadius: 18,
+      borderWidth: 2,
+      borderColor: '#5b2fd0',
+      backgroundColor: NAVY.card,
+      padding: 2,
+      elevation: 6,
+    },
+    picture: {
+      width: '100%',
+      height: undefined,
+      aspectRatio: 375 / 180,
+      borderRadius: 14,
+    },
+    cardBody: { flex: 1, paddingHorizontal: 9, paddingVertical: 9 },
+    cardTitle: { color: '#ffffff', fontSize: 16, fontWeight: '800' },
+    cardLine: { color: NAVY.soft, fontSize: 11.5, marginTop: 2 },
+    cardFoot: {
+      marginTop: 'auto',
+      paddingTop: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 6,
+    },
+    badge: {
+      flexShrink: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingVertical: 4,
+      paddingHorizontal: 9,
+      borderRadius: 13,
+      borderWidth: 1,
+      borderColor: 'rgba(255,210,63,0.45)',
+      backgroundColor: 'rgba(255,210,63,0.08)',
+    },
+    cardInfo: {
+      flexShrink: 1,
+      color: NAVY.gold,
+      fontSize: 11,
+      fontWeight: '800',
+    },
+    footnote: { fontSize: 12, marginTop: 20, textAlign: 'center' },
+    chipRow: { alignSelf: 'stretch', flexGrow: 0, marginTop: 12 },
+    chips: { paddingHorizontal: 12, gap: 10 },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      paddingVertical: 9,
+      paddingHorizontal: 17,
+      borderRadius: 22,
+      borderWidth: 1.5,
+      borderColor: NAVY.line,
+      backgroundColor: NAVY.card,
+    },
+    chipOn: { backgroundColor: NAVY.accent, borderColor: NAVY.secondary },
+    chipText: { color: '#ffffff', fontSize: 13.5, fontWeight: '800' },
+    backdrop: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      alignItems: 'center',
+    },
+    backdropArt: {
+      width: ASTRONAUT_SIZE,
+      height: ASTRONAUT_SIZE,
+      marginBottom: 8,
+    },
+    sectionName: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    leaves: { alignSelf: 'stretch', height: 24, zIndex: 1 },
+    adGap: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: 4 },
+    tabs: {
+      width: '94%',
+      maxWidth: 420,
+      marginBottom: 8,
+      padding: 5,
+      flexDirection: 'row',
+      borderRadius: 24,
+      borderWidth: 1.5,
+      borderColor: '#3b238c',
+      backgroundColor: NAVY.card,
+    },
+    tab: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 6,
+      paddingHorizontal: 2,
+      borderRadius: 18,
+      borderWidth: 1.5,
+      borderColor: 'transparent',
+    },
+    tabOn: {
+      backgroundColor: NAVY.accent,
+      borderWidth: 1.5,
+      borderColor: NAVY.secondary,
+    },
+    tabText: { color: NAVY.soft, fontSize: 11.5, fontWeight: '800' },
+    tabTextOn: { color: '#ffffff' },
+  }),
+);

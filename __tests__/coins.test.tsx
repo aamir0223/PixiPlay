@@ -74,7 +74,7 @@ test('a new player has 50 coins and a hint costs 10, once per hint', async () =>
   const root = await renderApp();
   expect(screenText(root)).toContain('\n50\n');
   await pressHint(root);
-  expect(screenText(root)).toContain('Hint: pour');
+  expect(screenText(root)).toContain('Hint: follow the arrow');
   expect(screenText(root)).toContain('\n40\n');
   await pressHint(root); // the same hint is still showing: no charge
   expect((await saved()).coins).toBe(40);
@@ -85,7 +85,7 @@ test('without enough coins the hint is refused and nothing is charged', async ()
   const root = await renderApp();
   await pressHint(root);
   expect(screenText(root)).toContain('A hint costs 10 coins');
-  expect(screenText(root)).not.toContain('Hint: pour');
+  expect(screenText(root)).not.toContain('Hint: follow the arrow');
   expect((await saved()).coins).toBe(5);
 });
 
@@ -103,7 +103,7 @@ test('winning a level with 3 stars pays 20 coins, only the first time', async ()
   await ReactTestRenderer.act(async () => mounted.pop()!.unmount());
   const again = await renderApp();
   expect(screenText(again)).not.toContain('+20');
-  expect((await saved()).coins).toBe(70);
+  expect((await saved()).coins).toBe(80); // 70, plus 10 for the First Win goal
 });
 
 test("today's puzzle pays 30 coins", async () => {
@@ -111,6 +111,7 @@ test("today's puzzle pays 30 coins", async () => {
   const daily = { streak: 0, best: 0, lastWonDate: null, board: solvedBoard(makeDailyLevel(today)), stars: 0 };
   await AsyncStorage.setItem(KEY, encodeProgress({ levelNumber: 1, coins: 50, daily }));
   const root = await renderApp();
+  await ReactTestRenderer.act(async () => root.root.find(n => n.props.accessibilityLabel === 'Levels' && typeof n.props.onPress === 'function').props.onPress());
   const banner = root.root.find(
     n =>
       typeof n.props.onPress === 'function' &&

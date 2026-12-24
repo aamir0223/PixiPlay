@@ -13,26 +13,31 @@ import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { winReward } from '../coins';
-import { GameMenu, usePlaying } from '../GameMenu';
+import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
   Background,
   Button,
   CoinPill,
   Confetti,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
 import {
   levelSettings,
   makeRand,
   newWorld,
   starsFor,
+  passed,
   step,
   swayX,
   tap,
 } from './logic';
+import { NAVY } from '../premium';
+import { skinned } from '../skin';
 
 const rules = [
   ['➕', 'A sum is shown at the top, like 3 + 4 = ?'],
@@ -40,6 +45,7 @@ const rules = [
   ['👆', 'Pop the balloon with the right answer!'],
   ['💨', 'Be quick: if the right balloon flies away, it counts as a miss.'],
   ['⭐', 'No mistakes = 3 ★. 1 or 2 mistakes = 2 ★. More = 1 ★.'],
+  ['✅', 'Get at least half of the answers right to open the next level.'],
   [
     '📈',
     'First adding, then taking away, then bigger numbers, times tables and sharing.',
@@ -105,6 +111,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [state, setState] = useState('ready'); // 'ready', 'running', 'paused' or 'over'
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { stars, coins }
+  const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
   const worldRef = useRef(null);
   const randRef = useRef(null);
 
@@ -130,6 +137,12 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
 
   const finish = w => {
     setState('over');
+    // Not passed: no stars or coins, and the next level stays locked.
+    if (!passed(w)) {
+      setResult({ failed: true });
+      feedback.wrong();
+      return;
+    }
     const stars = starsFor(w.mistakes);
     const coins = winReward(
       false,
@@ -169,6 +182,10 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   }, [state]);
 
   // Pause when the app goes to the background or Settings open.
+  useEffect(() => {
+    if (asking) setState(now => (now === 'running' ? 'paused' : now));
+  }, [asking]);
+
   useEffect(() => {
     const sub = AppState.addEventListener('change', s => {
       if (s !== 'active') setState(now => (now === 'running' ? 'paused' : now));
@@ -213,7 +230,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       <View style={shared.header}>
         <View style={shared.headerLeft}>
           <Pressable
-            onPress={onMenu}
+            onPress={ask}
             accessibilityRole="button"
             accessibilityLabel="Back"
             hitSlop={8}
@@ -319,39 +336,47 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
           </>
         )}
 
-        {(state === 'ready' || state === 'paused') && !showSettings && (
-          <Pressable
-            onPress={start}
-            accessibilityRole="button"
-            accessibilityLabel="Start"
-            style={styles.startCover}
-          >
-            <View style={[styles.startCard, { backgroundColor: theme.button }]}>
-              <Text style={[styles.startTitle, { color: theme.text }]}>
-                {state === 'paused' ? 'Paused' : `Level ${level}`}
-              </Text>
-              <Text style={[styles.startText, { color: theme.text }]}>
-                {settings.label}
-              </Text>
-              <Text style={[styles.startText, { color: theme.muted }]}>
-                Pop the balloon with the right answer 🎈
-              </Text>
-              <Text style={[styles.startGo, { color: theme.colors[0] }]}>
-                Tap to {state === 'paused' ? 'go on' : 'start'}
-              </Text>
-            </View>
-          </Pressable>
-        )}
+        {(state === 'ready' || state === 'paused') &&
+          !showSettings &&
+          !asking && (
+            <Pressable
+              onPress={start}
+              accessibilityRole="button"
+              accessibilityLabel="Start"
+              style={styles.startCover}
+            >
+              <View style={[styles.startCard, shared.panel]}>
+                <Text style={[styles.startTitle, { color: theme.text }]}>
+                  {state === 'paused' ? 'Paused' : `Level ${level}`}
+                </Text>
+                <Text style={[styles.startText, { color: theme.text }]}>
+                  {settings.label}
+                </Text>
+                <Text style={[styles.startText, { color: theme.muted }]}>
+                  Pop the balloon with the right answer 🎈
+                </Text>
+                <Text style={[styles.startGo, { color: NAVY.gold }]}>
+                  Tap to {state === 'paused' ? 'go on' : 'start'}
+                </Text>
+              </View>
+            </Pressable>
+          )}
       </View>
 
       {result && (
-        <View style={shared.overlay}>
-          <Confetti width={width} height={height} colors={theme.colors} />
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+        <Popup>
+          {!result.failed && (
+            <Confetti width={width} height={height} colors={theme.colors} />
+          )}
+          <View style={[shared.card]}>
             <Text style={[shared.winTitle, { color: theme.text }]}>
-              {result.stars === 3 ? 'Super!' : 'Well done!'}
+              {result.failed
+                ? 'Not yet!'
+                : result.stars === 3
+                ? 'Super!'
+                : 'Well done!'}
             </Text>
-            <PopStars count={result.stars} size={44} />
+            {!result.failed && <PopStars count={result.stars} size={44} />}
             <Text style={[shared.winText, { color: theme.text }]}>
               {world.right} of {settings.questions} right
               {world.mistakes
@@ -360,6 +385,11 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                   }`
                 : ''}
             </Text>
+            {result.failed && (
+              <Text style={[shared.winText, { color: theme.muted }]}>
+                Get {Math.ceil(settings.questions / 2)} right to pass
+              </Text>
+            )}
             {result.coins > 0 && (
               <Text style={[shared.coinsWon, styles.gold]}>
                 +{result.coins} 🪙
@@ -367,29 +397,35 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
             )}
             <View style={shared.winButtons}>
               <Pressable
-                onPress={() => reset(area)}
+                onPress={result.failed ? onMenu : () => reset(area)}
                 accessibilityRole="button"
-                accessibilityLabel="Replay"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                accessibilityLabel={result.failed ? 'Levels' : 'Replay'}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
-                  Replay
+                  {result.failed ? 'Levels' : 'Replay'}
                 </Text>
               </Pressable>
               <Pressable
-                onPress={() => onPlayLevel(level + 1)}
+                onPress={
+                  result.failed
+                    ? () => reset(area)
+                    : () => onPlayLevel(level + 1)
+                }
                 accessibilityRole="button"
-                accessibilityLabel="Next level"
-                style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                accessibilityLabel={result.failed ? 'Try again' : 'Next level'}
+                style={[shared.button, shared.popPrimary]}
               >
                 <Text style={[shared.buttonText, styles.darkText]}>
-                  Next level
+                  {result.failed ? 'Try again' : 'Next level'}
                 </Text>
               </Pressable>
             </View>
           </View>
-        </View>
+        </Popup>
       )}
+
+      {asking && <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} />}
 
       {showSettings && (
         <SettingsPanel
@@ -433,77 +469,79 @@ export default function Pop({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  hud: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '100%',
-    maxWidth: 420,
-    paddingHorizontal: 20,
-    marginTop: 10,
-  },
-  hudText: { fontSize: 17, fontWeight: '800' },
-  question: {
-    marginTop: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 28,
-    borderRadius: 18,
-    minWidth: 220,
-    maxWidth: '90%',
-    alignItems: 'center',
-  },
-  questionText: {
-    fontSize: 38,
-    fontWeight: '900',
-    fontVariant: ['tabular-nums'],
-  },
-  area: { flex: 1, alignSelf: 'stretch', marginTop: 10, overflow: 'hidden' },
-  balloonBox: { position: 'absolute', alignItems: 'center' },
-  balloon: { alignItems: 'center', justifyContent: 'center' },
-  shine: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.45)' },
-  balloonText: {
-    color: '#fff',
-    fontWeight: '900',
-    textShadowColor: 'rgba(0,0,0,0.35)',
-    textShadowRadius: 3,
-  },
-  knot: {
-    width: 0,
-    height: 0,
-    marginTop: -2,
-    borderLeftWidth: 6,
-    borderRightWidth: 6,
-    borderBottomWidth: 8,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-  },
-  string: { width: 1.5, backgroundColor: 'rgba(255,255,255,0.6)' },
-  pop: {
-    position: 'absolute',
-    fontSize: 44,
-    width: 60,
-    height: 60,
-    textAlign: 'center',
-  },
-  startCover: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  startCard: {
-    padding: 24,
-    borderRadius: 22,
-    alignItems: 'center',
-    gap: 6,
-    maxWidth: 320,
-  },
-  startTitle: { fontSize: 28, fontWeight: '800' },
-  startText: { fontSize: 16, textAlign: 'center' },
-  startGo: { fontSize: 18, fontWeight: '800', marginTop: 8 },
-  gold: { color: '#ffd84d' },
-  darkText: { color: '#1a1030' },
-});
+const styles = skinned(
+  StyleSheet.create({
+    hud: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      width: '100%',
+      maxWidth: 420,
+      paddingHorizontal: 20,
+      marginTop: 10,
+    },
+    hudText: { fontSize: 17, fontWeight: '800' },
+    question: {
+      marginTop: 10,
+      paddingVertical: 10,
+      paddingHorizontal: 28,
+      borderRadius: 18,
+      minWidth: 220,
+      maxWidth: '90%',
+      alignItems: 'center',
+    },
+    questionText: {
+      fontSize: 38,
+      fontWeight: '900',
+      fontVariant: ['tabular-nums'],
+    },
+    area: { flex: 1, alignSelf: 'stretch', marginTop: 10, overflow: 'hidden' },
+    balloonBox: { position: 'absolute', alignItems: 'center' },
+    balloon: { alignItems: 'center', justifyContent: 'center' },
+    shine: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.45)' },
+    balloonText: {
+      color: '#fff',
+      fontWeight: '900',
+      textShadowColor: 'rgba(0,0,0,0.35)',
+      textShadowRadius: 3,
+    },
+    knot: {
+      width: 0,
+      height: 0,
+      marginTop: -2,
+      borderLeftWidth: 6,
+      borderRightWidth: 6,
+      borderBottomWidth: 8,
+      borderLeftColor: 'transparent',
+      borderRightColor: 'transparent',
+    },
+    string: { width: 1.5, backgroundColor: 'rgba(255,255,255,0.6)' },
+    pop: {
+      position: 'absolute',
+      fontSize: 44,
+      width: 60,
+      height: 60,
+      textAlign: 'center',
+    },
+    startCover: {
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    startCard: {
+      padding: 24,
+      borderRadius: 22,
+      alignItems: 'center',
+      gap: 6,
+      maxWidth: 320,
+    },
+    startTitle: { fontSize: 28, fontWeight: '800' },
+    startText: { fontSize: 16, textAlign: 'center' },
+    startGo: { fontSize: 18, fontWeight: '800', marginTop: 8 },
+    gold: { color: '#ffd84d' },
+    darkText: { color: '#130a3a' },
+  }),
+);

@@ -13,17 +13,20 @@ import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { HINT_COST, winReward } from '../coins';
-import { GameMenu, usePlaying } from '../GameMenu';
+import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
+  HintButton,
   Background,
   Button,
   CoinPill,
   Confetti,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
 import {
   hint,
   isDone,
@@ -33,9 +36,10 @@ import {
   select,
   starsFor,
 } from './logic';
+import { skinned } from '../skin';
 
 const PANEL = '#f3f0ff';
-const INK = '#1a1030';
+const INK = '#130a3a';
 const SELECTING = '#ffe066';
 // One color for each found word.
 const WORD_COLORS = [
@@ -148,6 +152,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { stars, coins }
+  const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
   const done = isDone(round, puzzle);
 
   const cell = Math.floor(
@@ -294,7 +299,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       <View style={shared.header}>
         <View style={shared.headerLeft}>
           <Pressable
-            onPress={onMenu}
+            onPress={ask}
             accessibilityRole="button"
             accessibilityLabel="Back"
             hitSlop={8}
@@ -433,7 +438,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       <View style={styles.tools}>
-        <Button
+        <HintButton
           label={`Hint 🪙${HINT_COST}`}
           accessibilityLabel="Hint"
           theme={theme}
@@ -453,9 +458,9 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       {result && (
-        <View style={shared.overlay}>
+        <Popup>
           <Confetti width={width} height={height} colors={theme.colors} />
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             <Text style={[shared.winTitle, { color: theme.text }]}>
               All words found!
             </Text>
@@ -475,7 +480,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={restart}
                 accessibilityRole="button"
                 accessibilityLabel="Replay"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Replay
@@ -485,7 +490,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={() => onPlayLevel(level + 1)}
                 accessibilityRole="button"
                 accessibilityLabel="Next level"
-                style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                style={[shared.button, shared.popPrimary]}
               >
                 <Text style={[shared.buttonText, styles.darkText]}>
                   Next level
@@ -493,7 +498,11 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               </Pressable>
             </View>
           </View>
-        </View>
+        </Popup>
+      )}
+
+      {asking && (
+        <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
 
       {showSettings && (
@@ -541,50 +550,52 @@ export default function WordSearch({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  mistakes: { fontSize: 18, fontWeight: '700', marginTop: 10 },
-  red: { color: '#ff8a8a' },
-  grid: {
-    marginTop: 6,
-    backgroundColor: PANEL,
-    borderRadius: 12,
-    overflow: 'hidden',
-  },
-  letterBox: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  letter: { fontWeight: '900', color: INK },
-  ring: {
-    position: 'absolute',
-    borderWidth: 3,
-    borderColor: '#ff3d7f',
-  },
-  wordList: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-    marginTop: 14,
-    marginHorizontal: 16,
-  },
-  chip: { borderRadius: 14, paddingVertical: 5, paddingHorizontal: 12 },
-  chipText: { fontSize: 15, fontWeight: '800', letterSpacing: 0.5 },
-  chipFound: { color: INK, textDecorationLine: 'line-through' },
-  tools: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 'auto',
-    marginBottom: 12,
-  },
-  exGrid: { backgroundColor: PANEL, borderRadius: 6, overflow: 'hidden' },
-  exCell: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  exLetter: { fontSize: 16, fontWeight: '900', color: INK },
-  gold: { color: '#ffd84d' },
-  darkText: { color: INK },
-});
+const styles = skinned(
+  StyleSheet.create({
+    mistakes: { fontSize: 18, fontWeight: '700', marginTop: 10 },
+    red: { color: '#ff8a8a' },
+    grid: {
+      marginTop: 6,
+      backgroundColor: PANEL,
+      borderRadius: 12,
+      overflow: 'hidden',
+    },
+    letterBox: {
+      position: 'absolute',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    letter: { fontWeight: '900', color: INK },
+    ring: {
+      position: 'absolute',
+      borderWidth: 3,
+      borderColor: '#ff3d7f',
+    },
+    wordList: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'center',
+      gap: 8,
+      marginTop: 14,
+      marginHorizontal: 16,
+    },
+    chip: { borderRadius: 14, paddingVertical: 5, paddingHorizontal: 12 },
+    chipText: { fontSize: 15, fontWeight: '800', letterSpacing: 0.5 },
+    chipFound: { color: INK, textDecorationLine: 'line-through' },
+    tools: {
+      flexDirection: 'row',
+      gap: 10,
+      marginTop: 'auto',
+      marginBottom: 12,
+    },
+    exGrid: { backgroundColor: PANEL, borderRadius: 6, overflow: 'hidden' },
+    exCell: {
+      position: 'absolute',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    exLetter: { fontSize: 16, fontWeight: '900', color: INK },
+    gold: { color: '#ffd84d' },
+    darkText: { color: INK },
+  }),
+);

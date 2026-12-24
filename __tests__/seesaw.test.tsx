@@ -312,6 +312,7 @@ describe('screen', () => {
     await press(root, `Weight ${level1.tray[0]}`);
     await press(root, `Spot ${wrong}`);
     await press(root, 'Back');
+    await press(root, 'Quit');
     await press(root, 'Home');
     await openGame(root, 'Seesaw Balance');
     await settle();

@@ -10,21 +10,23 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { winReward } from '../coins';
-import { GameMenu, usePlaying } from '../GameMenu';
+import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
   Background,
-  Button,
-  CoinPill,
   Confetti,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
+import { CoinsPlus, GameSign, Heart, MoreCoins, RoundButton } from '../GameTop';
 import {
   COLS,
   LAYOUT_NAMES,
@@ -37,10 +39,13 @@ import {
   step,
   turn,
 } from './logic';
+import { NAVY } from '../premium';
+import { skinned } from '../skin';
 
 const rules = [
   ['👆', 'Swipe anywhere on the screen to steer: up, down, left or right.'],
   ['🍎', 'Eat apples to grow longer. Eat enough apples to finish the level.'],
+  ['⚡', 'The snake gets a little faster after every apple.'],
   ['↔️', 'The edges are open: go out one side and come back in on the other!'],
   ['🧱', "Don't hit the walls or your own tail!"],
   [
@@ -52,9 +57,41 @@ const rules = [
   ['📈', 'Later levels are faster, need more apples and have walls.'],
 ];
 
-const SNAKE = '#5fd36b';
-const SNAKE_DARK = '#3fae4c';
+const SNAKE = '#5fd33f';
+const SNAKE_LIGHT = '#6fe04a';
 const SWIPE = 18; // pixels a finger moves before it counts as a swipe
+
+function Apple({ size }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M12 7.5 C9 4.5 2.5 6 3.2 13 C3.8 18.5 7.5 23 10 22 C11.3 21.4 12.7 21.4 14 22 C16.5 23 20.2 18.5 20.8 13 C21.5 6 15 4.5 12 7.5 Z"
+        fill="#ee2f3b"
+        stroke="#ffd0d0"
+        strokeWidth={0.8}
+      />
+      <Path
+        d="M12 7.5 C12 5 12.8 3.2 14.5 2"
+        stroke="#6b3f1d"
+        strokeWidth={1.8}
+        fill="none"
+      />
+      <Path
+        d="M12.6 4.6 C14 1.6 17.5 1.6 18.6 3 C17 5.6 14.4 5.8 12.6 4.6 Z"
+        fill="#4cc23f"
+      />
+      <Circle cx={7.6} cy={11.6} r={2} fill="#ffffff" opacity={0.55} />
+    </Svg>
+  );
+}
+
+// The thin squares drawn behind the snake.
+function gridPath(cell) {
+  let d = '';
+  for (let x = 1; x < COLS; x++) d += `M${x * cell} 0V${ROWS * cell}`;
+  for (let y = 1; y < ROWS; y++) d += `M0 ${y * cell}H${COLS * cell}`;
+  return d;
+}
 
 function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const { width, height } = useWindowDimensions();
@@ -64,7 +101,9 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [world, setWorld] = useState(null);
   const [state, setState] = useState('ready'); // 'ready', 'running', 'paused' or 'over'
   const [showSettings, setShowSettings] = useState(false);
+  const [showCoins, setShowCoins] = useState(false);
   const [result, setResult] = useState(null); // { won, stars, coins }
+  const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
   const worldRef = useRef(null);
   const randRef = useRef(null);
 
@@ -130,6 +169,10 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
 
   // Pause when the app goes to the background or Settings open.
   useEffect(() => {
+    if (asking) setState(now => (now === 'running' ? 'paused' : now));
+  }, [asking]);
+
+  useEffect(() => {
     const sub = AppState.addEventListener('change', s => {
       if (s !== 'active') setState(now => (now === 'running' ? 'paused' : now));
     });
@@ -138,6 +181,10 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const openSettings = () => {
     setState(now => (now === 'running' ? 'paused' : now));
     setShowSettings(true);
+  };
+  const openCoins = () => {
+    setState(now => (now === 'running' ? 'paused' : now));
+    setShowCoins(true);
   };
   const start = () =>
     setState(now => (now === 'ready' || now === 'paused' ? 'running' : now));
@@ -153,7 +200,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const latest = useRef(steer);
   latest.current = steer;
   const swipeOn = useRef(true);
-  swipeOn.current = !result && !showSettings;
+  swipeOn.current = !result && !showSettings && !showCoins && !asking;
   const from = useRef({ x: 0, y: 0 });
   const pan = useMemo(
     () =>
@@ -186,7 +233,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const cell = Math.floor(
     Math.min(
       (width - 24) / COLS,
-      (height - insets.top - insets.bottom - 200) / ROWS,
+      (height - insets.top - insets.bottom - 236) / ROWS,
     ),
   );
   const blink = world?.crash && Math.floor((world.wait ?? 0) * 6) % 2 === 0;
@@ -206,50 +253,33 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
 
-      <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={onMenu}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Level {level}
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            {LAYOUT_NAMES[settings.layout]}
-            {settings.bugs ? `  ·  🐞 ×${settings.bugs}` : ''}
-          </Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <CoinPill coins={progress.coins} theme={theme} />
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={openSettings}
-            small
-          />
-        </View>
+      <View style={styles.top}>
+        <RoundButton back icon="back" label="Back" onPress={ask} />
+        <GameSign
+          title={`Level ${level}`}
+          sub={`${LAYOUT_NAMES[settings.layout]}${
+            settings.bugs ? `  ·  🐞 ×${settings.bugs}` : ''
+          }`}
+        />
+        <CoinsPlus coins={progress.coins} onPlus={openCoins} />
+        <RoundButton icon="settings" label="Settings" onPress={openSettings} />
       </View>
 
       <View style={styles.hud}>
-        <Text
-          style={styles.hudText}
+        <View
+          style={[styles.pill, styles.hearts]}
           accessibilityLabel={`Lives ${world?.lives ?? LIVES}`}
         >
-          {'❤️'.repeat(world?.lives ?? LIVES)}
-          {'🖤'.repeat(LIVES - (world?.lives ?? LIVES))}
-        </Text>
-        <Text style={[styles.hudText, { color: theme.text }]}>
-          🍎 {world?.eaten ?? 0} / {settings.goal}
-        </Text>
+          {Array.from({ length: LIVES }, (_, i) => (
+            <Heart key={i} full={i < (world?.lives ?? LIVES)} />
+          ))}
+        </View>
+        <View style={[styles.pill, styles.hearts]}>
+          <Apple size={26} />
+          <Text style={styles.hudText}>
+            {world?.eaten ?? 0} / {settings.goal}
+          </Text>
+        </View>
       </View>
 
       <View
@@ -264,9 +294,16 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
         onAccessibilityAction={e => steer(e.nativeEvent.actionName)}
         style={[
           styles.board,
-          { width: cell * COLS + 4, height: cell * ROWS + 4 },
+          { width: cell * COLS + 6, height: cell * ROWS + 6 },
         ]}
       >
+        <Svg width={cell * COLS} height={cell * ROWS} style={styles.grid}>
+          <Path
+            d={gridPath(cell)}
+            stroke="rgba(140,200,255,0.18)"
+            strokeWidth={1}
+          />
+        </Svg>
         {world && (
           <>
             {[...world.walls].map(k => (
@@ -284,21 +321,20 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               />
             ))}
             {world.food && (
-              <Text
+              <View
                 style={[
-                  styles.apple,
+                  styles.food,
                   {
                     left: world.food.x * cell,
                     top: world.food.y * cell,
                     width: cell,
                     height: cell,
-                    fontSize: cell * 0.8,
-                    lineHeight: cell,
+                    borderRadius: cell / 2,
                   },
                 ]}
               >
-                🍎
-              </Text>
+                <Apple size={cell * 1.15} />
+              </View>
             )}
             {world.bugs.map((b, i) => (
               <Text
@@ -329,34 +365,20 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                     top: s.y * cell + 1,
                     width: cell - 2,
                     height: cell - 2,
-                    borderRadius: i === 0 ? cell / 2.4 : cell / 4,
-                    backgroundColor:
-                      i === 0 ? SNAKE_DARK : i % 2 ? SNAKE : '#52c45e',
+                    borderRadius: cell / 4,
+                    backgroundColor: i % 2 ? SNAKE : SNAKE_LIGHT,
                     opacity: blink ? 0.3 : 1,
                   },
                 ]}
               >
                 {i === 0 && (
-                  <View
-                    style={[
-                      styles.eyes,
-                      (world.dir === 'up' || world.dir === 'down') &&
-                        styles.eyesRow,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.eye,
-                        { width: cell * 0.22, height: cell * 0.22 },
-                      ]}
-                    />
-                    <View
-                      style={[
-                        styles.eye,
-                        { width: cell * 0.22, height: cell * 0.22 },
-                      ]}
-                    />
-                  </View>
+                  <Svg width={cell - 4} height={cell - 4} viewBox="0 0 24 24">
+                    <Circle cx={7} cy={9} r={4.6} fill="#ffffff" />
+                    <Circle cx={17} cy={9} r={4.6} fill="#ffffff" />
+                    <Circle cx={7.6} cy={9.6} r={2.8} fill="#10240f" />
+                    <Circle cx={16.4} cy={9.6} r={2.8} fill="#10240f" />
+                    <Path d="M7.5 16 Q12 22.5 16.5 16 Z" fill="#8a1f2b" />
+                  </Svg>
                 )}
               </View>
             ))}
@@ -377,49 +399,55 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
           </>
         )}
 
-        {(state === 'ready' || state === 'paused') && !showSettings && (
-          <Pressable
-            onPress={start}
-            accessibilityRole="button"
-            accessibilityLabel="Start"
-            style={styles.startCover}
-          >
-            <View style={[styles.startCard, { backgroundColor: theme.button }]}>
-              <Text style={[styles.startTitle, { color: theme.text }]}>
-                {state === 'paused' ? 'Paused' : `Level ${level}`}
-              </Text>
-              <Text style={[styles.startText, { color: theme.text }]}>
-                Eat {settings.goal} apples 🍎
-              </Text>
-              {settings.bugs > 0 && (
-                <Text style={[styles.startText, { color: theme.text }]}>
-                  Watch out for the ladybugs 🐞
+        {(state === 'ready' || state === 'paused') &&
+          !showSettings &&
+          !showCoins &&
+          !asking && (
+            <Pressable
+              onPress={start}
+              accessibilityRole="button"
+              accessibilityLabel="Start"
+              style={styles.startCover}
+            >
+              <View style={[styles.pill, styles.startCard]}>
+                <Text style={[styles.startTitle, { color: theme.text }]}>
+                  {state === 'paused' ? 'Paused' : `Level ${level}`}
                 </Text>
-              )}
-              <Text style={[styles.startText, { color: theme.muted }]}>
-                {LAYOUT_NAMES[settings.layout]}
-              </Text>
-              <Text style={[styles.startText, { color: theme.muted }]}>
-                Swipe anywhere to steer 👆
-              </Text>
-              <Text style={[styles.startGo, { color: theme.colors[0] }]}>
-                Tap to {state === 'paused' ? 'go on' : 'start'}
-              </Text>
-            </View>
-          </Pressable>
-        )}
+                <Text style={[styles.startText, { color: theme.text }]}>
+                  Eat {settings.goal} apples 🍎
+                </Text>
+                {settings.bugs > 0 && (
+                  <Text style={[styles.startText, { color: theme.text }]}>
+                    Watch out for the ladybugs 🐞
+                  </Text>
+                )}
+                <Text style={[styles.startText, { color: theme.muted }]}>
+                  {LAYOUT_NAMES[settings.layout]}
+                </Text>
+                <Text style={[styles.startText, { color: theme.muted }]}>
+                  Swipe anywhere to steer 👆
+                </Text>
+                <Text style={[styles.startGo, { color: NAVY.gold }]}>
+                  Tap to {state === 'paused' ? 'go on' : 'start'}
+                </Text>
+              </View>
+            </Pressable>
+          )}
       </View>
 
-      <Text style={[styles.hint, { color: theme.muted }]}>
-        👆 Swipe anywhere to steer
-      </Text>
+      <View style={[styles.pill, styles.hint]}>
+        <Text style={styles.hintHand}>👆</Text>
+        <Text style={styles.hudText}>
+          Swipe anywhere to <Text style={styles.gold}>steer!</Text>
+        </Text>
+      </View>
 
       {result && (
-        <View style={shared.overlay}>
+        <Popup>
           {result.won && (
             <Confetti width={width} height={height} colors={theme.colors} />
           )}
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             <Text style={[shared.winTitle, { color: theme.text }]}>
               {result.won ? 'Level done!' : 'Out of lives!'}
             </Text>
@@ -440,7 +468,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={onMenu}
                 accessibilityRole="button"
                 accessibilityLabel="Levels"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Levels
@@ -451,7 +479,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                   onPress={() => onPlayLevel(level + 1)}
                   accessibilityRole="button"
                   accessibilityLabel="Next level"
-                  style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                  style={[shared.button, shared.popPrimary]}
                 >
                   <Text style={[shared.buttonText, styles.darkText]}>
                     Next level
@@ -462,7 +490,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                   onPress={reset}
                   accessibilityRole="button"
                   accessibilityLabel="Retry"
-                  style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                  style={[shared.button, shared.popPrimary]}
                 >
                   <Text style={[shared.buttonText, styles.darkText]}>
                     Retry
@@ -471,8 +499,18 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               )}
             </View>
           </View>
-        </View>
+        </Popup>
       )}
+
+      {showCoins && (
+        <MoreCoins
+          theme={theme}
+          setProgress={setProgress}
+          onClose={() => setShowCoins(false)}
+        />
+      )}
+
+      {asking && <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} />}
 
       {showSettings && (
         <SettingsPanel
@@ -516,67 +554,99 @@ export default function Snake({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  hud: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '100%',
-    maxWidth: 420,
-    paddingHorizontal: 20,
-    marginTop: 10,
-  },
-  hudText: { fontSize: 18, fontWeight: '800' },
-  board: {
-    marginTop: 10,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.5)',
-    borderStyle: 'dashed', // the edges are open
-    borderRadius: 6,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    overflow: 'hidden',
-  },
-  wall: {
-    position: 'absolute',
-    backgroundColor: '#8b6b4a',
-    borderWidth: 1,
-    borderColor: '#5e4630',
-  },
-  apple: { position: 'absolute', textAlign: 'center' },
-  seg: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
-  eyes: { gap: 3 },
-  eyesRow: { flexDirection: 'row' },
-  eye: {
-    borderRadius: 10,
-    backgroundColor: '#fff',
-    borderWidth: 2,
-    borderColor: '#1a1030',
-  },
-  boom: { position: 'absolute' },
-  startCover: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  startCard: {
-    padding: 22,
-    borderRadius: 20,
-    alignItems: 'center',
-    gap: 6,
-    minWidth: 240,
-  },
-  startTitle: { fontSize: 26, fontWeight: '800' },
-  startText: { fontSize: 16 },
-  startGo: { fontSize: 20, fontWeight: '900', marginTop: 8 },
-  hint: {
-    marginTop: 'auto',
-    marginBottom: 14,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  gold: { color: '#ffd84d' },
-  darkText: { color: '#1a1030' },
-});
+const styles = skinned(
+  StyleSheet.create({
+    top: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      alignSelf: 'stretch',
+      paddingHorizontal: 12,
+      marginTop: 6,
+    },
+    pill: {
+      borderRadius: 22,
+      backgroundColor: 'rgba(8,45,110,0.92)',
+      borderWidth: 2,
+      borderColor: '#4f9fe8',
+    },
+    hud: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      width: '100%',
+      maxWidth: 420,
+      paddingHorizontal: 14,
+      marginTop: 10,
+    },
+    hearts: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 14,
+      paddingVertical: 5,
+    },
+    hudText: { color: '#ffffff', fontSize: 17, fontWeight: '900' },
+    board: {
+      marginTop: 10,
+      borderWidth: 3,
+      borderColor: '#7fd8ff',
+      borderRadius: 14,
+      backgroundColor: 'rgba(6,45,105,0.82)',
+      overflow: 'hidden',
+      elevation: 6,
+    },
+    grid: { position: 'absolute', left: 0, top: 0 },
+    food: {
+      position: 'absolute',
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: 'rgba(255,230,120,0.35)',
+    },
+    wall: {
+      position: 'absolute',
+      backgroundColor: '#8b6b4a',
+      borderWidth: 1,
+      borderColor: '#5e4630',
+    },
+    apple: { position: 'absolute', textAlign: 'center' },
+    seg: {
+      position: 'absolute',
+      borderWidth: 1.5,
+      borderColor: '#b9ff9a',
+      borderBottomColor: '#2f9a26',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    boom: { position: 'absolute' },
+    startCover: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    startCard: {
+      padding: 20,
+      alignItems: 'center',
+      gap: 6,
+      minWidth: 240,
+    },
+    startTitle: { fontSize: 26, fontWeight: '800' },
+    startText: { fontSize: 16 },
+    startGo: { fontSize: 20, fontWeight: '900', marginTop: 8 },
+    hint: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginTop: 'auto',
+      marginBottom: 14,
+      paddingHorizontal: 20,
+      paddingVertical: 8,
+    },
+    hintHand: { fontSize: 22 },
+    gold: { color: '#ffd84d' },
+    darkText: { color: '#130a3a' },
+  }),
+);

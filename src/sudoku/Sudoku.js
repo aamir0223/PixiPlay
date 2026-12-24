@@ -1,7 +1,7 @@
 // Sudoku: fill every row, column and box with each number once.
 // Tap a square, then a number. Notes mode writes small pencil marks.
 // Mistakes cost stars but never end the level.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   StatusBar,
@@ -13,17 +13,25 @@ import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { HINT_COST, winReward } from '../coins';
-import { GameMenu, usePlaying } from '../GameMenu';
+import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
   Background,
-  Button,
-  CoinPill,
   Confetti,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
+import {
+  Action,
+  CoinsPlus,
+  GameSign,
+  MoreCoins,
+  RoundButton,
+} from '../GameTop';
+import { HintsContext } from '../hints';
 import {
   BOX,
   isDone,
@@ -36,6 +44,7 @@ import {
   starsFor,
   toggleNote,
 } from './logic';
+import { skinned } from '../skin';
 
 // A tip for the trick each difficulty needs, shown above the board.
 const TIPS = {
@@ -46,6 +55,23 @@ const TIPS = {
   Hard: 'Tip: use ✏️ Notes. Two squares in a line that can only be the same two numbers keep them for themselves',
   Expert: 'Very few numbers given! Use ✏️ Notes and every trick you know',
 };
+
+// One colour per number (1 to 9), with a darker lower edge.
+const TILES = [
+  ['#f5406c', '#bb2049'],
+  ['#ffbf0f', '#d18a00'],
+  ['#2b95f5', '#1464b8'],
+  ['#47c522', '#2b8a12'],
+  ['#9b4fe8', '#6b2bb0'],
+  ['#ff7a1a', '#c2540a'],
+  ['#12b8b0', '#0a827c'],
+  ['#e8343f', '#a81d27'],
+  ['#4f5ee8', '#2f3aa8'],
+];
+const tileStyle = v => ({
+  backgroundColor: TILES[v - 1][0],
+  borderBottomColor: TILES[v - 1][1],
+});
 
 // Where the small notes sit inside a square: columns × rows of the mini grid.
 const NOTE_GRID = { 4: [2, 2], 6: [3, 2], 9: [3, 3] };
@@ -150,12 +176,15 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { stars, coins }
+  const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
+  const [showCoins, setShowCoins] = useState(false);
+  const hints = useContext(HintsContext);
   const done = isDone(round.cells, solution);
 
   const boardSize = Math.min(
     width - 24,
     400,
-    height - insets.top - insets.bottom - 360,
+    height - insets.top - insets.bottom - 420,
   );
   const cell = boardSize / size;
   const left = remaining(round.cells, size);
@@ -267,6 +296,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [noteCols, noteRows] = NOTE_GRID[size];
   const numFont = Math.round(cell * 0.55);
   const noteFont = Math.max(8, Math.round((cell / noteRows) * 0.7));
+  const stars = starsFor(round.mistakes); // what solving now would give
 
   return (
     <View
@@ -282,61 +312,62 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
 
-      <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={onMenu}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Level {level}
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            {label}
-            {'  ·  '}
-            {size}×{size}
-            {'  ·  '}numbers 1 to {size}
-          </Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <CoinPill coins={progress.coins} theme={theme} />
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={() => setShowSettings(true)}
-            small
-          />
-        </View>
+      <View style={styles.top}>
+        <RoundButton back icon="back" label="Back" onPress={ask} />
+        <GameSign title={`Level ${level}`} />
+        <CoinsPlus coins={progress.coins} onPlus={() => setShowCoins(true)} />
+        <RoundButton
+          icon="settings"
+          label="Settings"
+          onPress={() => setShowSettings(true)}
+        />
       </View>
 
-      <Text
-        style={[
-          styles.mistakes,
-          round.mistakes ? styles.red : { color: theme.text },
-        ]}
-      >
-        Mistakes: {round.mistakes}
-      </Text>
-      <Text style={[shared.message, { color: theme.muted }]}>
-        {message ||
-          (notesMode ? 'Notes on: numbers are written small' : TIPS[label])}
-      </Text>
+      <View style={[styles.pill, styles.info]}>
+        <Text style={styles.infoText}>
+          {label} · <Text style={styles.gold}>{`${size}×${size}`}</Text> ·
+          Numbers <Text style={styles.gold}>1</Text> to{' '}
+          <Text style={styles.gold}>{size}</Text>
+        </Text>
+      </View>
+      <View style={styles.statusRow}>
+        <View
+          style={[styles.pill, styles.starPill]}
+          accessibilityLabel={`${stars} stars`}
+        >
+          {[1, 2, 3].map(n => (
+            <Text key={n} style={n <= stars ? styles.star : styles.starOff}>
+              ★
+            </Text>
+          ))}
+        </View>
+        <View style={[styles.pill, styles.mistakePill]}>
+          <Text style={styles.mistakes}>
+            Mistakes:{' '}
+            <Text style={round.mistakes ? styles.red : styles.gold}>
+              {round.mistakes}
+            </Text>
+          </Text>
+        </View>
+      </View>
+      <View style={[styles.pill, styles.tip]}>
+        <Text style={styles.tipText}>
+          {message ||
+            (notesMode
+              ? 'Notes on: numbers are written small'
+              : `👆 ${TIPS[label]}`)}
+        </Text>
+      </View>
 
       <View
-        style={[styles.board, { width: boardSize + 4, height: boardSize + 4 }]}
+        style={[
+          styles.board,
+          { width: boardSize + 10, height: boardSize + 10 },
+        ]}
       >
         {round.cells.split('').map((ch, i) => {
           const r = Math.floor(i / size);
           const c = i % size;
-          const given = givens[i] !== '0';
           const note = round.notes[i];
           const isSel = i === selected;
           const same = ch !== '0' && ch === selectedNum;
@@ -352,31 +383,18 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 { left: c * cell, top: r * cell, width: cell, height: cell },
               ]}
             >
-              {(isSel || same || peerSet.has(i)) && (
-                <View
-                  style={[
-                    styles.tint,
-                    {
-                      backgroundColor:
-                        isSel || same ? theme.colors[0] : '#ffffff',
-                      opacity: isSel ? 0.45 : same ? 0.3 : 0.08,
-                    },
-                  ]}
-                />
-              )}
-              {i === wrongAt && <View style={[styles.tint, styles.wrong]} />}
+              <View
+                style={[
+                  styles.square,
+                  peerSet.has(i) && styles.squarePeer,
+                  ch !== '0' && [styles.tile, tileStyle(Number(ch))],
+                  same && styles.squareSame,
+                  isSel && styles.squareSelected,
+                ]}
+              />
+              {i === wrongAt && <View style={[styles.square, styles.wrong]} />}
               {ch !== '0' ? (
-                <Text
-                  style={[
-                    styles.num,
-                    {
-                      fontSize: numFont,
-                      color: given ? theme.text : theme.colors[1] ?? theme.text,
-                    },
-                  ]}
-                >
-                  {ch}
-                </Text>
+                <Text style={[styles.num, { fontSize: numFont }]}>{ch}</Text>
               ) : note ? (
                 <View style={styles.notes}>
                   {Array.from({ length: size }, (_, k) => (
@@ -389,7 +407,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                           height: cell / noteRows,
                           fontSize: noteFont,
                           lineHeight: cell / noteRows,
-                          color: theme.muted,
+                          color: '#cfe4ff',
                         },
                       ]}
                     >
@@ -405,7 +423,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       {/* Number buttons, with how many of each are still to place. */}
-      <View style={[styles.pad, { width: boardSize + 4 }]}>
+      <View style={[styles.pad, { width: boardSize + 6 }]}>
         {Array.from({ length: size }, (_, k) => k + 1).map(v => (
           <Pressable
             key={v}
@@ -415,81 +433,76 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
             accessibilityLabel={`Number ${v}`}
             style={({ pressed }) => [
               styles.padKey,
-              {
-                backgroundColor: theme.button,
-                opacity: left[v] === 0 ? 0.25 : pressed ? 0.7 : 1,
-              },
+              left[v] === 0 && styles.padDone,
+              pressed && styles.padPressed,
             ]}
           >
-            <Text
-              style={[
-                styles.padNum,
-                { color: notesMode ? theme.muted : theme.text },
-              ]}
-            >
-              {v}
-            </Text>
-            <Text style={[styles.padLeft, { color: theme.muted }]}>
-              {left[v]}
-            </Text>
+            <View style={[styles.padTile, tileStyle(v)]}>
+              <Text style={styles.padNum}>{v}</Text>
+            </View>
+            <View style={[styles.pill, styles.padCount]}>
+              <Text style={styles.padLeft}>{left[v]}</Text>
+            </View>
           </Pressable>
         ))}
       </View>
 
-      <View style={styles.tools}>
-        <Pressable
-          onPress={() => setNotesMode(m => !m)}
-          accessibilityRole="button"
-          accessibilityLabel="Notes"
-          accessibilityState={{ selected: notesMode }}
-          style={[
-            shared.button,
-            shared.buttonSmall,
-            { backgroundColor: notesMode ? theme.colors[0] : theme.button },
-          ]}
-        >
-          <Text
-            style={[
-              shared.buttonText,
-              shared.buttonTextSmall,
-              notesMode ? styles.darkText : { color: theme.text },
-            ]}
-          >
-            ✏️ Notes {notesMode ? 'on' : 'off'}
-          </Text>
-        </Pressable>
-        <Button
-          label="Erase"
-          theme={theme}
-          onPress={erase}
-          disabled={selected < 0 || !round.notes[selected]}
-          small
-        />
-        <Button
-          label={`Hint 🪙${HINT_COST}`}
-          accessibilityLabel="Hint"
-          theme={theme}
-          onPress={hint}
-          disabled={done}
-          small
-        />
-        <Button
-          label="Restart"
-          theme={theme}
-          onPress={restart}
-          disabled={
-            round.cells === givens &&
-            !round.mistakes &&
-            !Object.keys(round.notes).length
-          }
-          small
-        />
+      <View style={styles.footer}>
+        <View style={styles.tools}>
+          <Action
+            row
+            icon="notes"
+            label={`Notes ${notesMode ? 'on' : 'off'}`}
+            name="Notes"
+            color={notesMode ? '#e8a200' : '#8b3fd9'}
+            edge={notesMode ? '#ffe28a' : '#c79cff'}
+            onPress={() => setNotesMode(m => !m)}
+          />
+          <Action
+            row
+            icon="erase"
+            label="Erase"
+            name="Erase"
+            color="#7b8494"
+            edge="#c8ced9"
+            onPress={erase}
+            disabled={selected < 0 || !round.notes[selected]}
+          />
+          {hints && (
+            <Action
+              row
+              icon="hint"
+              label={`Hint 🪙${HINT_COST}`}
+              name="Hint"
+              color="#f08a0c"
+              edge="#ffd27a"
+              onPress={hint}
+              disabled={done}
+            />
+          )}
+        </View>
+        <View style={styles.restart}>
+          <Action
+            row
+            icon="restart"
+            label="Restart"
+            name="Restart"
+            color="#1677e0"
+            edge="#8fd0ff"
+            onPress={restart}
+            disabled={
+              round.cells === givens &&
+              !round.mistakes &&
+              !Object.keys(round.notes).length
+            }
+          />
+        </View>
       </View>
 
       {result && (
-        <View style={shared.overlay}>
+        <Popup>
           <Confetti width={width} height={height} colors={theme.colors} />
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             <Text style={[shared.winTitle, { color: theme.text }]}>
               Sudoku solved!
             </Text>
@@ -512,7 +525,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={restart}
                 accessibilityRole="button"
                 accessibilityLabel="Replay"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Replay
@@ -522,7 +535,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={() => onPlayLevel(level + 1)}
                 accessibilityRole="button"
                 accessibilityLabel="Next level"
-                style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                style={[shared.button, shared.popPrimary]}
               >
                 <Text style={[shared.buttonText, styles.darkText]}>
                   Next level
@@ -530,7 +543,19 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               </Pressable>
             </View>
           </View>
-        </View>
+        </Popup>
+      )}
+
+      {showCoins && (
+        <MoreCoins
+          theme={theme}
+          setProgress={setProgress}
+          onClose={() => setShowCoins(false)}
+        />
+      )}
+
+      {asking && (
+        <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
 
       {showSettings && (
@@ -577,70 +602,164 @@ export default function Sudoku({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  mistakes: { fontSize: 18, fontWeight: '700', marginTop: 14 },
-  red: { color: '#ff8a8a' },
-  board: {
-    marginTop: 8,
-    padding: 2,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    borderRadius: 6,
-  },
-  cell: {
-    position: 'absolute',
-    marginLeft: 2,
-    marginTop: 2,
-    borderWidth: 0.5,
-    borderColor: 'rgba(255,255,255,0.25)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tint: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  wrong: { backgroundColor: '#e5484d', opacity: 0.7 },
-  num: { fontWeight: '800' },
-  notes: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    width: '100%',
-    height: '100%',
-  },
-  note: { textAlign: 'center', fontWeight: '700' },
-  boxLine: {
-    position: 'absolute',
-    marginLeft: 2,
-    marginTop: 2,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.8)',
-  },
-  pad: { flexDirection: 'row', gap: 4, marginTop: 14 },
-  padKey: {
-    flex: 1,
-    borderRadius: 10,
-    alignItems: 'center',
-    paddingVertical: 6,
-  },
-  padNum: { fontSize: 24, fontWeight: '800' },
-  padLeft: { fontSize: 11, fontWeight: '700' },
-  tools: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-    marginTop: 'auto',
-    marginBottom: 16,
-    paddingHorizontal: 12,
-  },
-  exBoard: { padding: 2, backgroundColor: 'rgba(0,0,0,0.3)', borderRadius: 4 },
-  exCell: {
-    position: 'absolute',
-    marginLeft: 2,
-    marginTop: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 0.5,
-    borderColor: 'rgba(255,255,255,0.25)',
-  },
-  exNum: { fontSize: 16, fontWeight: '800' },
-  gold: { color: '#ffd84d' },
-  darkText: { color: '#1a1030' },
-});
+const styles = skinned(
+  StyleSheet.create({
+    top: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      alignSelf: 'stretch',
+      paddingHorizontal: 12,
+      marginTop: 6,
+    },
+    pill: {
+      borderRadius: 20,
+      backgroundColor: 'rgba(8,45,110,0.92)',
+      borderWidth: 2,
+      borderColor: '#6fb8f0',
+    },
+    info: { paddingHorizontal: 16, paddingVertical: 2, marginTop: 4 },
+    infoText: { color: '#ffffff', fontSize: 14, fontWeight: '900' },
+    statusRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 16,
+      marginTop: 8,
+    },
+    starPill: {
+      flexDirection: 'row',
+      gap: 4,
+      paddingHorizontal: 12,
+      paddingVertical: 1,
+    },
+    star: { color: '#ffd23f', fontSize: 20 },
+    starOff: { color: '#8ea6cc', fontSize: 20 },
+    mistakePill: { paddingHorizontal: 22, paddingVertical: 3 },
+    mistakes: { color: '#ffffff', fontSize: 16, fontWeight: '900' },
+    red: { color: '#ff8a8a' },
+    tip: {
+      marginTop: 8,
+      maxWidth: '94%',
+      paddingHorizontal: 14,
+      paddingVertical: 5,
+    },
+    tipText: {
+      color: '#ffffff',
+      fontSize: 13,
+      fontWeight: '900',
+      textAlign: 'center',
+    },
+    board: {
+      marginTop: 10,
+      borderRadius: 16,
+      borderWidth: 3,
+      borderColor: '#7fd8ff',
+      backgroundColor: 'rgba(6,45,105,0.85)',
+      elevation: 6,
+    },
+    cell: {
+      position: 'absolute',
+      marginLeft: 2,
+      marginTop: 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    square: {
+      position: 'absolute',
+      top: 4,
+      left: 4,
+      right: 4,
+      bottom: 4,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      borderColor: 'rgba(120,195,255,0.4)',
+      backgroundColor: 'rgba(60,140,230,0.2)',
+    },
+    squarePeer: { backgroundColor: 'rgba(130,200,255,0.34)' },
+    tile: { borderColor: 'rgba(255,255,255,0.45)', borderBottomWidth: 4 },
+    squareSame: { borderColor: '#ffffff', borderWidth: 3 },
+    squareSelected: {
+      borderColor: '#ffe13b',
+      borderWidth: 4,
+      backgroundColor: 'rgba(255,225,60,0.28)',
+    },
+    wrong: { backgroundColor: '#e5484d', borderColor: '#ffffff' },
+    num: {
+      color: '#ffffff',
+      fontWeight: '900',
+      textShadowColor: 'rgba(30,10,60,0.7)',
+      textShadowOffset: { width: 1, height: 2 },
+      textShadowRadius: 3,
+    },
+    notes: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      width: '100%',
+      height: '100%',
+    },
+    note: { textAlign: 'center', fontWeight: '700' },
+    boxLine: {
+      position: 'absolute',
+      marginLeft: 2,
+      marginTop: 2,
+      borderWidth: 1.5,
+      borderColor: 'rgba(255,255,255,0.85)',
+    },
+    pad: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: 5,
+      marginTop: 10,
+    },
+    padKey: { flex: 1, maxWidth: 82, alignItems: 'center' },
+    padDone: { opacity: 0.3 },
+    padPressed: { opacity: 0.8, transform: [{ scale: 0.95 }] },
+    padTile: {
+      alignSelf: 'stretch',
+      alignItems: 'center',
+      paddingTop: 2,
+      paddingBottom: 8,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      borderColor: 'rgba(255,255,255,0.5)',
+      borderBottomWidth: 4,
+    },
+    padNum: {
+      color: '#ffffff',
+      fontSize: 26,
+      fontWeight: '900',
+      textShadowColor: 'rgba(30,10,60,0.7)',
+      textShadowOffset: { width: 1, height: 2 },
+      textShadowRadius: 3,
+    },
+    padCount: { marginTop: -10, paddingHorizontal: 9 },
+    padLeft: { color: '#ffffff', fontSize: 12, fontWeight: '900' },
+    footer: {
+      alignSelf: 'stretch',
+      alignItems: 'center',
+      gap: 8,
+      marginTop: 'auto',
+      marginBottom: 12,
+      paddingHorizontal: 12,
+    },
+    tools: { flexDirection: 'row', alignSelf: 'stretch', gap: 8 },
+    restart: { flexDirection: 'row', width: '50%' },
+    exBoard: {
+      padding: 2,
+      backgroundColor: 'rgba(0,0,0,0.3)',
+      borderRadius: 4,
+    },
+    exCell: {
+      position: 'absolute',
+      marginLeft: 2,
+      marginTop: 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 0.5,
+      borderColor: 'rgba(255,255,255,0.25)',
+    },
+    exNum: { fontSize: 16, fontWeight: '800' },
+    gold: { color: '#ffd84d' },
+    darkText: { color: '#130a3a' },
+  }),
+);

@@ -1,15 +1,16 @@
 import React, {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import {
+  BackHandler,
   Animated,
   Easing,
   Pressable,
-  ScrollView,
   StatusBar,
   StyleSheet,
   View,
@@ -36,22 +37,24 @@ import {
 import { feedback } from './feedback';
 import { afterDailyWin, currentStreak, wonToday } from './daily';
 import { BOTTLE_COST, HINT_COST, winReward } from './coins';
-import { newlyUnlockedTheme, totalStars } from './themes';
 import {
   Background,
-  Button,
-  CoinPill,
   Confetti,
-  LevelGrid,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from './ui';
-import { HowToPlay } from './GameMenu';
+import { SettingsPanel } from './SettingsPage';
+import { HowToPlay, useQuitAsk, guardedBack } from './GameMenu';
+import LevelScreen from './LevelScreen';
+import { Action, CoinsPlus, GameSign, MoreCoins, RoundButton } from './GameTop';
+import { HintsContext } from './hints';
 import { prepareInterstitial, showInterstitialThen } from './ads';
+import { skinned } from './skin';
 
-const TUBE_W = 56;
+const TUBE_W = 60;
 const TUBE_H = 190;
 const TOP_GAP = 16; // empty space at the top of each tube
 const LAYER_H = (TUBE_H - TOP_GAP - 4) / CAPACITY;
@@ -66,7 +69,8 @@ function tubePath(w, h, inset) {
 }
 
 function Tube({ tube, theme, highlight }) {
-  const fillPath = tubePath(TUBE_W, TUBE_H, 3);
+  const fillPath = tubePath(TUBE_W, TUBE_H, 5);
+  const glass = tubePath(TUBE_W, TUBE_H, 3);
   return (
     <Svg width={TUBE_W} height={TUBE_H}>
       <Defs>
@@ -74,7 +78,16 @@ function Tube({ tube, theme, highlight }) {
           <Path d={fillPath + ' Z'} />
         </ClipPath>
       </Defs>
-      <Path d={fillPath + ' Z'} fill="rgba(255,255,255,0.08)" />
+      {highlight && (
+        <Path
+          d={glass}
+          fill="none"
+          stroke={highlight}
+          strokeOpacity={0.45}
+          strokeWidth={9}
+        />
+      )}
+      <Path d={glass + ' Z'} fill="rgba(200,235,255,0.14)" />
       {tube.map((c, i) => (
         <Rect
           key={i}
@@ -87,20 +100,57 @@ function Tube({ tube, theme, highlight }) {
         />
       ))}
       <Rect
-        x={10}
+        x={11}
         y={TOP_GAP}
-        width={6}
-        height={TUBE_H - TOP_GAP - 30}
-        rx={3}
-        fill="rgba(255,255,255,0.28)"
+        width={7}
+        height={TUBE_H - TOP_GAP - 34}
+        rx={3.5}
+        fill="rgba(255,255,255,0.35)"
       />
       <Path
-        d={tubePath(TUBE_W, TUBE_H, 1.5)}
+        d={glass}
         fill="none"
-        stroke={highlight || theme.glass}
-        strokeWidth={highlight ? 3.5 : 2.5}
+        stroke={highlight || 'rgba(255,255,255,0.85)'}
+        strokeWidth={highlight ? 3 : 2.5}
+      />
+      <Rect
+        x={1.5}
+        y={1.5}
+        width={TUBE_W - 3}
+        height={9}
+        rx={4.5}
+        fill="rgba(255,255,255,0.3)"
+        stroke={highlight || '#ffffff'}
+        strokeWidth={2}
       />
     </Svg>
+  );
+}
+
+// The dashed arrow a hint draws from one bottle to the other.
+function HintArrow({ from, to, width, height }) {
+  const x1 = from.x + TUBE_W / 2;
+  const x2 = to.x + TUBE_W / 2;
+  const y1 = from.y - 4;
+  const y2 = to.y - 6;
+  const top = Math.min(y1, y2) - 38;
+  return (
+    <View pointerEvents="none" style={styles.arrow}>
+      <Svg width={width} height={height}>
+        <Path
+          d={`M${x1},${y1} C${x1},${top} ${x2},${top} ${x2},${y2 - 8}`}
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth={4}
+          strokeDasharray="8 7"
+          strokeLinecap="round"
+        />
+        <Path
+          d={`M${x2 - 9},${y2 - 12} L${x2 + 9},${y2 - 12} L${x2},${y2 + 2} Z`}
+          fill="#ffffff"
+        />
+      </Svg>
+    </View>
   );
 }
 
@@ -183,64 +233,56 @@ function shortDate(key) {
 
 // Grid of levels. Won levels show their best stars; levels past `unlocked`
 // are locked. A few locked ones are shown so the player sees what's ahead.
-function LevelSelect({ progress, setProgress, themeKey, onPick, onClose }) {
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const theme = THEMES[themeKey];
-  const allStars = totalStars(progress.stars);
+function LevelSelect({ progress, setProgress, onPick, onClose, onDaily }) {
+  const today = dateKey();
+  const done = wonToday(progress.daily, today);
+  const streak = currentStreak(progress.daily, today);
   return (
-    <View
-      style={[
-        styles.root,
-        { paddingTop: insets.top, paddingBottom: insets.bottom },
-      ]}
-    >
-      <StatusBar
-        barStyle="light-content"
-        translucent
-        backgroundColor="transparent"
-      />
-      <Background themeKey={themeKey} width={width} height={height} />
-      <View style={styles.header}>
-        <View style={shared.headerLeft}>
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            style={[styles.title, { color: theme.text }]}
+    <LevelScreen
+      gameKey="colorsort"
+      title="Color Sort"
+      subtitle="Pour the colors until every bottle holds one"
+      howTo={
+        <>
+          <HowToPlay
+            gameKey="colorsort"
+            title="Color Sort"
+            progress={progress}
+            setProgress={setProgress}
+            rules={[
+              ['👆', 'Tap a bottle, then tap another bottle to pour into it.'],
+              ['🎨', 'The top color pours out, as much as fits.'],
+              ['🧪', "A bottle holds 4 layers. A full bottle can't take more."],
+              ['✅', 'Win when every bottle holds just one color.'],
+              ['💡', 'Use the empty bottles to sort the colors.'],
+              ['🪙', 'Stuck? Buy a hint or an extra bottle with coins.'],
+              ['⭐', 'Fewer moves = more stars.'],
+            ]}
+          />
+          <Pressable
+            onPress={onDaily}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.daily, pressed && styles.pressed]}
           >
-            Levels
-          </Text>
-          <Text style={[styles.sub, { color: theme.muted }]}>
-            ★ {allStars} stars collected
-          </Text>
-        </View>
-        <Button label="Back" theme={theme} onPress={onClose} small />
-      </View>
-      <ScrollView style={styles.levelScroll}>
-        <HowToPlay
-          gameKey="colorsort"
-          title="Color Sort"
-          progress={progress}
-          setProgress={setProgress}
-          rules={[
-            ['👆', 'Tap a bottle, then tap another bottle to pour into it.'],
-            ['🎨', 'The top color pours out, as much as fits.'],
-            ['🧪', "A bottle holds 4 layers. A full bottle can't take more."],
-            ['✅', 'Win when every bottle holds just one color.'],
-            ['💡', 'Use the empty bottles to sort the colors.'],
-            ['🪙', 'Stuck? Buy a hint or an extra bottle with coins.'],
-            ['⭐', 'Fewer moves = more stars.'],
-          ]}
-        />
-        <LevelGrid
-          stars={progress.stars}
-          unlocked={progress.unlocked}
-          current={progress.levelNumber}
-          theme={theme}
-          onPick={onPick}
-        />
-      </ScrollView>
-    </View>
+            <Text style={styles.dailyText}>
+              {done
+                ? `✓ Today's puzzle done  ·  🔥 ${streak}`
+                : streak > 0
+                ? `📅 Today's puzzle  ·  🔥 ${streak} — keep it going!`
+                : "📅 Today's puzzle  ·  start a 🔥 streak"}
+            </Text>
+          </Pressable>
+        </>
+      }
+      stars={progress.stars}
+      unlocked={progress.unlocked}
+      current={progress.levelNumber}
+      progress={progress}
+      setProgress={setProgress}
+      backLabel="Home"
+      onBack={onClose}
+      onPick={onPick}
+    />
   );
 }
 
@@ -255,10 +297,21 @@ export default function ColorSort({ progress, setProgress, onHome }) {
   useEffect(() => {
     prepareInterstitial();
   }, []);
-  const [showLevels, setShowLevels] = useState(false);
+  // Like the other games, Color Sort opens on its level page.
+  const [showLevels, setShowLevels] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [mode, setMode] = useState('level'); // 'level' or 'daily'
   const today = dateKey();
+
+  // Android's back button goes from a level back to the level page.
+  useEffect(() => {
+    if (showLevels) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      guardedBack(() => setShowLevels(true));
+      return true;
+    });
+    return () => sub.remove();
+  }, [showLevels]);
 
   const onBoardChange = useCallback(
     board => setProgress(p => ({ ...p, board })),
@@ -314,8 +367,11 @@ export default function ColorSort({ progress, setProgress, onHome }) {
       <LevelSelect
         progress={progress}
         setProgress={setProgress}
-        themeKey={progress.themeKey}
-        onClose={() => setShowLevels(false)}
+        onClose={onHome}
+        onDaily={() => {
+          setMode('daily');
+          setShowLevels(false);
+        }}
         onPick={n => {
           // Picking the level already in progress keeps its board.
           setProgress(p => ({
@@ -354,17 +410,13 @@ export default function ColorSort({ progress, setProgress, onHome }) {
         streak={streak}
         coins={progress.coins}
         bestStars={bestStars}
-        allStars={totalStars(progress.stars)}
         onSpendCoins={onSpendCoins}
-        dailyDone={wonToday(progress.daily, today)}
+        setProgress={setProgress}
         today={today}
         onBoardChange={daily ? onDailyBoardChange : onBoardChange}
         onWin={daily ? onDailyWin : onWin}
         onOpenLevels={() => setShowLevels(true)}
         onOpenSettings={() => setShowSettings(true)}
-        onHome={onHome}
-        onOpenDaily={() => setMode('daily')}
-        onBackToLevels={() => setMode('level')}
         onNext={() =>
           showInterstitialThen(() =>
             setProgress(p => ({
@@ -394,18 +446,14 @@ function Game({
   streak,
   coins,
   bestStars,
-  allStars,
   onSpendCoins,
-  dailyDone,
+  setProgress,
   today,
   onBoardChange,
   onWin,
   onOpenLevels,
   onOpenSettings,
-  onOpenDaily,
-  onBackToLevels,
   onNext,
-  onHome,
 }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -429,25 +477,25 @@ function Game({
   const [sparkles, setSparkles] = useState([]); // [{ id, x, y, color }]
   const [celebrate, setCelebrate] = useState(false); // confetti after a win
   const busy = useRef(false);
+  const [showCoins, setShowCoins] = useState(false);
+  const hints = useContext(HintsContext);
 
   const theme = THEMES[themeKey];
   const won = isSolved(tubes);
+  const { asking, ask, resume } = useQuitAsk(won, onOpenLevels);
   const moves = history.length;
   const stars = won ? starsFor(moves, level.par) : 0;
 
   // Coins won, worked out once when the puzzle becomes solved (before the
   // new stars are saved, so `bestStars` is still the old best).
   const [earned, setEarned] = useState(0);
-  const [newTheme, setNewTheme] = useState(null); // a theme this win opened
   const wasWon = useRef(false);
   useEffect(() => {
     if (won && !wasWon.current) {
       setEarned(winReward(daily, bestStars, stars));
-      const after = allStars - bestStars + Math.max(bestStars, stars);
-      setNewTheme(daily ? null : newlyUnlockedTheme(allStars, after));
     }
     wasWon.current = won;
-  }, [won, daily, bestStars, stars, allStars]);
+  }, [won, daily, bestStars, stars]);
 
   useEffect(() => {
     if (won) onWin(levelNumber, moves, level.par);
@@ -655,7 +703,6 @@ function Game({
     clearSelection();
     setCelebrate(false);
     setEarned(0);
-    setNewTheme(null);
     setTubes(level.tubes);
     setHistory([]);
   };
@@ -707,7 +754,7 @@ function Game({
   const boardH = rows * TUBE_H + (rows - 1) * ROW_GAP + 70;
   // Shrink the board on short screens so the buttons never cover the tubes.
   // CHROME_H is the height of the title, move counter, message and buttons.
-  const CHROME_H = 280;
+  const CHROME_H = 316;
   const scale = Math.min(
     1,
     (height - insets.top - insets.bottom - CHROME_H) / boardH,
@@ -728,87 +775,54 @@ function Game({
       <Background themeKey={themeKey} width={width} height={height} />
 
       <View style={styles.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={onHome}
-            disabled={!!pouring}
-            accessibilityRole="button"
-            accessibilityLabel="Home"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[styles.title, { color: theme.text }]}
-            >
-              ‹ Color Sort
-            </Text>
-          </Pressable>
-          <Text style={[styles.sub, { color: theme.muted }]}>
-            {daily
-              ? `Daily puzzle · ${shortDate(level.key)}`
-              : `Level ${levelNumber} · ${level.colors} colors`}
-          </Text>
-        </View>
-        <View style={styles.headerButtons}>
-          <CoinPill coins={coins} theme={theme} />
-          <Button
-            icon="levels"
-            accessibilityLabel="Levels"
-            theme={theme}
-            onPress={onOpenLevels}
-            disabled={!!pouring}
-            small
-          />
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={onOpenSettings}
-            small
-          />
-        </View>
+        <RoundButton
+          back
+          icon="back"
+          label="Back"
+          onPress={ask}
+          disabled={!!pouring}
+        />
+        <GameSign title="Color Sort" />
+        <CoinsPlus coins={coins} onPlus={() => setShowCoins(true)} />
+        <RoundButton
+          icon="levels"
+          label="Levels"
+          onPress={onOpenLevels}
+          disabled={!!pouring}
+        />
+        <RoundButton
+          icon="settings"
+          label="Settings"
+          onPress={onOpenSettings}
+        />
       </View>
 
-      <Pressable
-        onPress={daily ? onBackToLevels : onOpenDaily}
-        disabled={!!pouring}
-        accessibilityRole="button"
-        style={({ pressed }) => [
-          styles.banner,
-          {
-            backgroundColor: daily
-              ? theme.button
-              : dailyDone
-              ? theme.button
-              : theme.colors[0],
-            opacity: pressed ? 0.75 : 1,
-          },
-        ]}
-      >
-        <Text
-          style={[
-            styles.bannerText,
-            { color: daily || dailyDone ? theme.text : '#1a1030' },
-          ]}
-        >
-          {daily
-            ? `← Back to Level ${levelNumber}`
-            : dailyDone
-            ? `✓ Today's puzzle done  ·  🔥 ${streak}`
-            : streak > 0
-            ? `📅 Today's puzzle  ·  🔥 ${streak} — keep it going!`
-            : "📅 Today's puzzle  ·  start a 🔥 streak"}
+      <View style={[styles.pill, styles.levelPill]}>
+        {daily ? (
+          <Text style={styles.pillText}>
+            Daily puzzle · {shortDate(level.key)}
+          </Text>
+        ) : (
+          <Text style={styles.pillText}>
+            Level {levelNumber} ·{' '}
+            <Text style={styles.goldText}>{`${level.colors} colors`}</Text>
+          </Text>
+        )}
+      </View>
+      <View style={styles.pill}>
+        <Text style={styles.pillText}>
+          Moves: <Text style={styles.goldText}>{moves}</Text>
         </Text>
-      </Pressable>
-
-      <Text style={[styles.moves, { color: theme.text }]}>Moves: {moves}</Text>
-      <Text style={[styles.message, { color: theme.muted }]}>
-        {message ||
-          (hintMove
-            ? 'Hint: pour the white-outlined bottle into the yellow-outlined one'
-            : 'Tap a bottle, then tap where to pour')}
-      </Text>
+      </View>
+      <View style={[styles.pill, styles.tipPill]}>
+        <Text style={styles.tipHand}>👆</Text>
+        <Text style={styles.tipText}>
+          {message ||
+            (hintMove
+              ? 'Hint: follow the arrow'
+              : 'Tap a bottle, then tap where to pour')}
+        </Text>
+      </View>
 
       <View
         style={[
@@ -831,12 +845,10 @@ function Game({
             });
             const isHintFrom = hintMove && hintMove[0] === i;
             const isHintTo = hintMove && hintMove[1] === i;
-            const highlight = isHintFrom
-              ? '#ffffff'
-              : isHintTo
+            const highlight = isHintTo
               ? '#ffe066'
-              : selected === i
-              ? '#ffffff'
+              : isHintFrom || selected === i
+              ? '#6dff8a'
               : null;
             return (
               <Animated.View
@@ -861,6 +873,14 @@ function Game({
               </Animated.View>
             );
           })}
+          {hintMove && (
+            <HintArrow
+              from={positions[hintMove[0]]}
+              to={positions[hintMove[1]]}
+              width={boardW}
+              height={boardH}
+            />
+          )}
           {sparkles.map(sp => (
             <Sparkle
               key={sp.id}
@@ -889,44 +909,69 @@ function Game({
       </View>
 
       <View style={styles.footer}>
-        <Button
+        <Action
+          icon="undo"
           label="Undo"
-          theme={theme}
+          name="Undo"
+          color="#8b3fd9"
+          edge="#c79cff"
           onPress={onUndo}
           disabled={!history.length}
-          compact
         />
-        <Button
+        <Action
+          icon="restart"
           label="Restart"
-          theme={theme}
+          name="Restart"
+          color="#1677e0"
+          edge="#8fd0ff"
           onPress={onRestart}
           disabled={!history.length}
-          compact
         />
-        <Button
-          label={`Hint 🪙${HINT_COST}`}
-          accessibilityLabel="Hint"
-          theme={theme}
-          onPress={onHint}
-          disabled={won}
-          compact
-        />
-        <Button
+        {hints && (
+          <Action
+            icon="hint"
+            label={`Hint 🪙${HINT_COST}`}
+            name="Hint"
+            color="#f5850f"
+            edge="#ffd27a"
+            onPress={onHint}
+            disabled={won}
+          />
+        )}
+        <Action
+          icon="bottle"
           label={`+Bottle 🪙${BOTTLE_COST}`}
-          accessibilityLabel="Add a bottle"
-          theme={theme}
+          name="Add a bottle"
+          color="#2fae3b"
+          edge="#a6f29a"
           onPress={onAddBottle}
           disabled={won || !!level.extraBottle}
-          compact
         />
       </View>
 
+      {showCoins && (
+        <MoreCoins
+          theme={theme}
+          setProgress={setProgress}
+          onClose={() => setShowCoins(false)}
+        />
+      )}
+
+      {asking && (
+        <QuitPopup
+          theme={theme}
+          onQuit={onOpenLevels}
+          onResume={resume}
+          saved
+        />
+      )}
+
       {won && !pouring && (
-        <View style={styles.overlay}>
+        <Popup>
           {celebrate && (
             <Confetti width={width} height={height} colors={theme.colors} />
           )}
-          <View style={[styles.card, { backgroundColor: theme.button }]}>
+          <View style={[styles.card]}>
             <Text style={[styles.winTitle, { color: theme.text }]}>
               {daily ? 'Daily puzzle solved!' : `Level ${levelNumber} solved!`}
             </Text>
@@ -943,12 +988,6 @@ function Game({
             {earned > 0 && (
               <Text style={[styles.coinsWon, { color: '#ffd84d' }]}>
                 +{earned} 🪙
-              </Text>
-            )}
-            {newTheme && (
-              <Text style={[styles.newTheme, { color: theme.text }]}>
-                🎨 New theme unlocked: {THEMES[newTheme].name}!{'\n'}Try it in ⚙
-                Settings
               </Text>
             )}
             {daily ? (
@@ -968,23 +1007,23 @@ function Game({
             <View style={styles.winButtons}>
               <Pressable
                 onPress={onRestart}
-                style={[styles.button, { backgroundColor: theme.bgTop }]}
+                style={[styles.button, shared.popSecondary]}
               >
                 <Text style={[styles.buttonText, { color: theme.text }]}>
                   Replay
                 </Text>
               </Pressable>
               <Pressable
-                onPress={daily ? onBackToLevels : onNext}
-                style={[styles.button, { backgroundColor: theme.colors[0] }]}
+                onPress={daily ? onOpenLevels : onNext}
+                style={[styles.button, shared.popPrimary]}
               >
-                <Text style={[styles.buttonText, { color: '#1a1030' }]}>
+                <Text style={[styles.buttonText, { color: '#130a3a' }]}>
                   {daily ? 'Back to levels' : 'Next level'}
                 </Text>
               </Pressable>
             </View>
           </View>
-        </View>
+        </Popup>
       )}
     </View>
   );
@@ -992,39 +1031,80 @@ function Game({
 
 const styles = {
   ...shared,
-  ...StyleSheet.create({
-    banner: {
-      marginTop: 14,
-      paddingVertical: 10,
-      paddingHorizontal: 18,
-      borderRadius: 22,
-      maxWidth: 380,
-    },
-    bannerText: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
-    streakText: { fontSize: 20, fontWeight: '800', marginTop: 6 },
-    moves: { fontSize: 18, fontWeight: '700', marginTop: 18 },
-    board: { marginTop: 10 },
-    newTheme: {
-      fontSize: 15,
-      fontWeight: '700',
-      marginTop: 8,
-      textAlign: 'center',
-    },
-    levelScroll: { width: '100%', maxWidth: 420, marginTop: 16 },
-    sparkle: { position: 'absolute', zIndex: 20, elevation: 20 },
-    sparkleBit: {
-      position: 'absolute',
-      width: 8,
-      height: 8,
-      marginLeft: -4,
-      marginTop: -4,
-    },
-    footer: {
-      flexDirection: 'row',
-      gap: 8,
-      marginTop: 'auto',
-      marginBottom: 24,
-      paddingHorizontal: 8,
-    },
-  }),
+  ...skinned(
+    StyleSheet.create({
+      levelsTitle: {
+        alignSelf: 'stretch',
+        paddingHorizontal: 20,
+        marginTop: 20,
+        marginBottom: 4,
+        fontSize: 20,
+        fontWeight: '800',
+      },
+      streakText: { fontSize: 20, fontWeight: '800', marginTop: 6 },
+      board: { marginTop: 8 },
+      header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        alignSelf: 'stretch',
+        paddingHorizontal: 10,
+        marginTop: 6,
+      },
+      pill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginTop: 8,
+        paddingHorizontal: 20,
+        paddingVertical: 5,
+        borderRadius: 20,
+        backgroundColor: 'rgba(8,45,110,0.9)',
+        borderWidth: 2,
+        borderColor: '#4f9fe8',
+      },
+      levelPill: { marginTop: 14 },
+      pillText: { color: '#ffffff', fontSize: 17, fontWeight: '900' },
+      goldText: { color: '#ffd23f' },
+      tipPill: { maxWidth: '94%', paddingHorizontal: 14 },
+      tipHand: { fontSize: 18 },
+      tipText: {
+        flexShrink: 1,
+        color: '#ffffff',
+        fontSize: 13,
+        fontWeight: '800',
+        textAlign: 'center',
+      },
+      daily: {
+        alignSelf: 'center',
+        marginTop: 8,
+        paddingHorizontal: 18,
+        paddingVertical: 8,
+        borderRadius: 20,
+        backgroundColor: '#ffd23f',
+        borderWidth: 2,
+        borderColor: '#fff1b0',
+      },
+      dailyText: { color: '#130a3a', fontSize: 14, fontWeight: '900' },
+      arrow: { position: 'absolute', left: 0, top: 0, zIndex: 6 },
+      pressed: { opacity: 0.8, transform: [{ scale: 0.96 }] },
+      levelScroll: { width: '100%', maxWidth: 420, marginTop: 16 },
+      sparkle: { position: 'absolute', zIndex: 20, elevation: 20 },
+      sparkleBit: {
+        position: 'absolute',
+        width: 8,
+        height: 8,
+        marginLeft: -4,
+        marginTop: -4,
+      },
+      footer: {
+        flexDirection: 'row',
+        alignSelf: 'stretch',
+        gap: 8,
+        marginTop: 'auto',
+        marginBottom: 16,
+        paddingHorizontal: 10,
+      },
+    }),
+  ),
 };

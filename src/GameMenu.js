@@ -1,32 +1,25 @@
 // The first screen of a level game: title, coins, settings and the level grid.
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import {
   BackHandler,
+  Image,
   Modal,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { Text } from './text';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { totalStars } from './themes';
-import {
-  FreeCoinsButton,
-  prepareInterstitial,
-  showInterstitialThen,
-} from './ads';
-import {
-  Background,
-  Button,
-  CoinPill,
-  LevelGrid,
-  SettingsPanel,
-  THEMES,
-  shared,
-} from './ui';
+import { NAVY } from './premium';
+import { prepareInterstitial, showInterstitialThen } from './ads';
+import { THEMES, Popup } from './ui';
+import LevelScreen from './LevelScreen';
+import { Icon } from './designIcons';
+import { PICTURE_FOR } from './pictures';
+import { skinned } from './skin';
+
+// Cut from the popup's design.
+const RIBBON = require('./art/howRibbon.png');
 
 // "How to play": a button that opens the rules in a popup, one short line
 // each. The popup opens by itself the first time a game is opened; after it
@@ -50,14 +43,11 @@ export function HowToPlay({ gameKey, title, rules, progress, setProgress }) {
         onPress={() => setOpen(true)}
         accessibilityRole="button"
         accessibilityLabel="How to play"
-        style={({ pressed }) => [
-          styles.howToButton,
-          { backgroundColor: theme.button, opacity: pressed ? 0.7 : 1 },
-        ]}
+        style={({ pressed }) => [styles.howToButton, pressed && styles.pressed]}
       >
-        <Text style={[styles.howToTitle, { color: theme.text }]}>
-          How to play
-        </Text>
+        <Icon name="games" size={24} />
+        <Text style={styles.howToTitle}>How to Play</Text>
+        <Text style={styles.howToArrow}>›</Text>
       </Pressable>
       <Modal
         visible={open}
@@ -66,51 +56,69 @@ export function HowToPlay({ gameKey, title, rules, progress, setProgress }) {
         onRequestClose={close}
         statusBarTranslucent
       >
-        <View style={shared.overlay}>
-          <View
-            style={[
-              shared.card,
-              styles.rulesCard,
-              { backgroundColor: theme.button },
-            ]}
-          >
-            <Text style={[styles.rulesTitle, { color: theme.text }]}>
-              How to play
-            </Text>
-            <Text style={[styles.rulesGame, { color: theme.muted }]}>
-              {title}
-            </Text>
-            <ScrollView style={styles.rulesScroll}>
-              {rules.map((rule, i) =>
-                // A rule is [icon, text], or a picture (any element) showing an example.
-                Array.isArray(rule) ? (
-                  <View key={i} style={styles.rule}>
-                    <Text style={styles.ruleIcon}>{rule[0]}</Text>
-                    <Text style={[styles.ruleText, { color: theme.text }]}>
-                      {rule[1]}
-                    </Text>
-                  </View>
-                ) : (
-                  <View key={i} style={styles.example}>
-                    {rule}
-                  </View>
-                ),
-              )}
-            </ScrollView>
+        <Popup>
+          <View style={styles.rulesWrap}>
+            <View style={styles.rulesCard}>
+              <View style={styles.rulesHead}>
+                <Image source={PICTURE_FOR[gameKey]} style={styles.rulesArt} />
+                <View style={styles.flex}>
+                  <Text
+                    style={styles.rulesGame}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                  >
+                    {title}
+                  </Text>
+                  <Text style={styles.rulesHint}>
+                    Learn the rules and start playing!
+                  </Text>
+                </View>
+              </View>
+              <ScrollView style={styles.rulesScroll}>
+                {rules.map((rule, i) =>
+                  // A rule is [icon, text], or a picture (any element) showing an example.
+                  Array.isArray(rule) ? (
+                    <View key={i} style={styles.rule}>
+                      <Text style={styles.ruleIcon}>{rule[0]}</Text>
+                      <Text style={[styles.ruleText, { color: theme.text }]}>
+                        {rule[1]}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View key={i} style={[styles.rule, styles.example]}>
+                      {rule}
+                    </View>
+                  ),
+                )}
+              </ScrollView>
+              <Pressable
+                onPress={close}
+                accessibilityRole="button"
+                accessibilityLabel="Got it"
+                style={({ pressed }) => [
+                  styles.gotIt,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.gotItText}>▶ Got it!</Text>
+              </Pressable>
+            </View>
+            <Image
+              source={RIBBON}
+              style={styles.ribbon}
+              accessibilityLabel="How to Play"
+            />
             <Pressable
               onPress={close}
               accessibilityRole="button"
-              accessibilityLabel="Got it"
-              style={[
-                shared.button,
-                styles.gotIt,
-                { backgroundColor: theme.colors[0] },
-              ]}
+              accessibilityLabel="Close"
+              hitSlop={10}
+              style={({ pressed }) => [styles.close, pressed && styles.pressed]}
             >
-              <Text style={[shared.buttonText, styles.darkText]}>Got it!</Text>
+              <Text style={styles.closeText}>✕</Text>
             </Pressable>
           </View>
-        </View>
+        </Popup>
       </Modal>
     </>
   );
@@ -128,55 +136,13 @@ export function GameMenu({
   onHome,
   onPlay,
 }) {
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const theme = THEMES[progress.themeKey];
-  const [showSettings, setShowSettings] = useState(false);
   return (
-    <View
-      style={[
-        shared.root,
-        { paddingTop: insets.top, paddingBottom: insets.bottom },
-      ]}
-    >
-      <StatusBar
-        barStyle="light-content"
-        translucent
-        backgroundColor="transparent"
-      />
-      <Background themeKey={progress.themeKey} width={width} height={height} />
-      <View style={shared.header}>
-        <View style={styles.headerText}>
-          <Pressable
-            onPress={onHome}
-            accessibilityRole="button"
-            accessibilityLabel="Home"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ {title}
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>{subtitle}</Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <CoinPill coins={progress.coins} theme={theme} />
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={() => setShowSettings(true)}
-            small
-          />
-        </View>
-      </View>
-      <ScrollView style={styles.scroll}>
-        <FreeCoinsButton setProgress={setProgress} theme={theme} />
-        {rules && (
+    <LevelScreen
+      gameKey={gameKey}
+      title={title}
+      subtitle={subtitle}
+      howTo={
+        rules && (
           <HowToPlay
             gameKey={gameKey}
             title={title}
@@ -184,31 +150,44 @@ export function GameMenu({
             progress={progress}
             setProgress={setProgress}
           />
-        )}
-        <Text style={[styles.levelsTitle, { color: theme.text }]}>
-          Levels{'  ·  '}★ {totalStars(levels.stars)}
-        </Text>
-        <LevelGrid
-          stars={levels.stars}
-          unlocked={levels.unlocked}
-          current={current}
-          theme={theme}
-          onPick={onPlay}
-        />
-      </ScrollView>
-      {showSettings && (
-        <SettingsPanel
-          progress={progress}
-          onChange={change => setProgress(p => ({ ...p, ...change }))}
-          onClose={() => setShowSettings(false)}
-        />
-      )}
-    </View>
+        )
+      }
+      stars={levels.stars}
+      unlocked={levels.unlocked}
+      current={current}
+      progress={progress}
+      setProgress={setProgress}
+      backLabel="Home"
+      onBack={onHome}
+      onPick={onPlay}
+    />
   );
 }
 
 // Which level is being played (null = the menu), and Android's back button
 // going from a level back to the menu.
+// Set while a level asks before quitting; the Back button goes there first.
+let backGuard = null;
+export const guardedBack = leave => (backGuard ? backGuard() : leave());
+
+// "Quit or resume?" for a level in progress. `ask` is what Back should do;
+// once the level is over there is nothing to lose, so it just leaves.
+export function useQuitAsk(over, leave) {
+  const [asking, setAsking] = useState(false);
+  const ask = () => (over ? leave() : setAsking(true));
+  const resume = () => setAsking(false);
+  const onBack = useRef(ask);
+  onBack.current = asking && !over ? resume : ask;
+  useEffect(() => {
+    const guard = () => onBack.current();
+    backGuard = guard;
+    return () => {
+      if (backGuard === guard) backGuard = null;
+    };
+  }, []);
+  return { asking: asking && !over, ask, resume };
+}
+
 export function usePlaying() {
   const [playing, setPlayingNow] = useState(null);
   useEffect(() => {
@@ -231,7 +210,7 @@ export function usePlaying() {
   useEffect(() => {
     if (playing === null) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setPlayingNow(null);
+      guardedBack(() => setPlayingNow(null));
       return true;
     });
     return () => sub.remove();
@@ -239,38 +218,106 @@ export function usePlaying() {
   return [playing, setPlaying];
 }
 
-const styles = StyleSheet.create({
-  howToButton: {
-    marginHorizontal: 20,
-    marginBottom: 16,
-    borderRadius: 14,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  howToTitle: { fontSize: 16, fontWeight: '800' },
-  rulesCard: {
-    width: '88%',
-    maxWidth: 380,
-    maxHeight: '80%',
-    alignItems: 'stretch',
-    padding: 22,
-  },
-  rulesTitle: { fontSize: 26, fontWeight: '800', textAlign: 'center' },
-  rulesGame: { fontSize: 14, textAlign: 'center', marginBottom: 14 },
-  rulesScroll: { flexGrow: 0 },
-  rule: { flexDirection: 'row', gap: 10, paddingBottom: 12 },
-  ruleIcon: { fontSize: 17, width: 26, textAlign: 'center' },
-  ruleText: { flex: 1, fontSize: 15, lineHeight: 21 },
-  gotIt: { marginTop: 8 },
-  example: { alignItems: 'center', paddingBottom: 14 },
-  darkText: { color: '#1a1030' },
-  headerText: { flexShrink: 1 },
-  scroll: { width: '100%', maxWidth: 420, marginTop: 20 },
-  levelsTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    marginTop: 4,
-    marginBottom: 12,
-    marginHorizontal: 20,
-  },
-});
+const styles = skinned(
+  StyleSheet.create({
+    howToButton: {
+      alignSelf: 'center',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginTop: 8,
+      paddingVertical: 8,
+      paddingHorizontal: 26,
+      borderRadius: 24,
+      borderWidth: 2,
+      borderColor: NAVY.secondary,
+      backgroundColor: NAVY.accent,
+    },
+    howToTitle: { color: NAVY.gold, fontSize: 16, fontWeight: '800' },
+    howToArrow: { color: NAVY.lilac, fontSize: 24, lineHeight: 26 },
+    rulesWrap: {
+      width: '92%',
+      maxWidth: 400,
+      maxHeight: '88%',
+      paddingTop: 30,
+    },
+    rulesCard: {
+      flexShrink: 1,
+      paddingTop: 42,
+      paddingHorizontal: 14,
+      paddingBottom: 20,
+      borderRadius: 30,
+      borderWidth: 3,
+      borderColor: NAVY.secondary,
+      backgroundColor: NAVY.card,
+      overflow: 'hidden',
+    },
+    ribbon: {
+      position: 'absolute',
+      top: 0,
+      alignSelf: 'center',
+      width: 240,
+      height: 67,
+    },
+    close: {
+      position: 'absolute',
+      top: 14,
+      right: -4,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      borderWidth: 2,
+      borderColor: NAVY.secondary,
+      backgroundColor: NAVY.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    closeText: { color: '#ffffff', fontSize: 16, fontWeight: '800' },
+    rulesHead: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      marginBottom: 12,
+      paddingHorizontal: 6,
+    },
+    rulesArt: {
+      width: 68,
+      height: 56,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      borderColor: NAVY.secondary,
+    },
+    rulesGame: { color: '#ffffff', fontSize: 21, fontWeight: '800' },
+    rulesHint: { color: NAVY.soft, fontSize: 12 },
+    rulesScroll: { flexGrow: 0 },
+    rule: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginBottom: 6,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: NAVY.line,
+      backgroundColor: 'rgba(139,92,255,0.12)',
+    },
+    ruleIcon: { fontSize: 22, width: 32, textAlign: 'center' },
+    ruleText: { flex: 1, fontSize: 13.5, lineHeight: 18 },
+    example: { justifyContent: 'center' },
+    gotIt: {
+      alignSelf: 'center',
+      width: '72%',
+      marginTop: 12,
+      paddingVertical: 11,
+      borderRadius: 26,
+      borderBottomWidth: 4,
+      borderBottomColor: '#c99a00',
+      backgroundColor: NAVY.gold,
+      alignItems: 'center',
+    },
+    gotItText: { color: NAVY.ink, fontSize: 19, fontWeight: '800' },
+    flex: { flex: 1 },
+    pressed: { opacity: 0.75 },
+  }),
+);

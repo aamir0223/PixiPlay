@@ -14,12 +14,12 @@ export const LOSE_ROW = ROWS - 1;
 export const ROW_H = Math.sqrt(3) / 2;
 export const SHOOTER = { x: COLS / 2, y: 0.5 + ROWS * ROW_H + 0.7 };
 export const BUBBLE_COLORS = [
-  '#ff5c7a',
-  '#4fc3f7',
-  '#ffd84d',
-  '#7bd88f',
-  '#b388ff',
-  '#ff9f45',
+  '#f7256f',
+  '#29b6f6',
+  '#ffcb12',
+  '#43cc4f',
+  '#9d5cf5',
+  '#ff8420',
 ];
 
 // How hard level n is.

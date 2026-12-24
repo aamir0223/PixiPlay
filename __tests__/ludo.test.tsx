@@ -135,7 +135,9 @@ test('the menu lets you pick players; a game starts and is saved', async () => {
   const root = await renderApp();
   expect(screenText(root)).toContain("Land on another player's token");
   await press(root, 'Got it');
-  await press(root, 'Green: Computer');
+  // Tapping a color steps it: off, person, computer.
+  await press(root, 'Green: Off');
+  await press(root, 'Green: Person');
   expect((await saved()).ludo.seats).toEqual(['human', 'cpu', 'cpu', null]);
   await press(root, 'Start new game');
   expect(screenText(root)).not.toContain('tap the dice');
@@ -144,4 +146,16 @@ test('the menu lets you pick players; a game starts and is saved', async () => {
     await new Promise<void>(r => setTimeout(r, 700));
   });
   expect((await saved()).ludo.game).not.toBeNull();
+
+  // Back asks first. Resume stays in the game; Quit ends it.
+  await press(root, 'Back');
+  expect(screenText(root)).toContain('Quit game?');
+  await press(root, 'Resume');
+  expect(screenText(root)).not.toContain('Quit game?');
+  expect((await saved()).ludo.game).not.toBeNull();
+  await press(root, 'Back');
+  await press(root, 'Quit');
+  expect((await saved()).ludo.game).toBeNull();
+  expect(screenText(root)).toContain('Select Players');
+  expect(screenText(root)).not.toContain('Continue game');
 });

@@ -13,17 +13,20 @@ import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { HINT_COST, winReward } from '../coins';
-import { GameMenu, usePlaying } from '../GameMenu';
+import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
+  HintButton,
   Background,
   Button,
   CoinPill,
   Confetti,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
 import {
   enter,
   isDone,
@@ -33,10 +36,12 @@ import {
   wordDone,
   wordsAt,
 } from './logic';
+import { NAVY } from '../premium';
+import { skinned } from '../skin';
 
 const KEY_ROWS = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
 const SQUARE = '#f3f0ff';
-const INK = '#1a1030';
+const INK = '#130a3a';
 
 // A tiny solved crossword for the How to play popup: CAT across, COW down.
 function ExampleCrossword({ theme }) {
@@ -124,6 +129,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { stars, coins }
+  const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
   const done = isDone(round.cells);
   const word = words[sel.word];
 
@@ -287,7 +293,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       <View style={shared.header}>
         <View style={shared.headerLeft}>
           <Pressable
-            onPress={onMenu}
+            onPress={ask}
             accessibilityRole="button"
             accessibilityLabel="Back"
             hitSlop={8}
@@ -352,7 +358,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                     i === wrongAt
                       ? '#ff8a8a'
                       : isSel
-                      ? theme.colors[0]
+                      ? NAVY.gold
                       : inWord.has(i)
                       ? '#ffe7a6'
                       : SQUARE,
@@ -417,7 +423,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                   styles.key,
                   {
                     width: keyW,
-                    backgroundColor: pressed ? theme.colors[0] : theme.button,
+                    backgroundColor: pressed ? NAVY.gold : theme.button,
                   },
                 ]}
               >
@@ -429,7 +435,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       <View style={styles.tools}>
-        <Button
+        <HintButton
           label={`Hint 🪙${HINT_COST}`}
           accessibilityLabel="Hint"
           theme={theme}
@@ -447,9 +453,9 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       {result && (
-        <View style={shared.overlay}>
+        <Popup>
           <Confetti width={width} height={height} colors={theme.colors} />
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             <Text style={[shared.winTitle, { color: theme.text }]}>
               Crossword done!
             </Text>
@@ -469,7 +475,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={restart}
                 accessibilityRole="button"
                 accessibilityLabel="Replay"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Replay
@@ -479,7 +485,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={() => onPlayLevel(level + 1)}
                 accessibilityRole="button"
                 accessibilityLabel="Next level"
-                style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                style={[shared.button, shared.popPrimary]}
               >
                 <Text style={[shared.buttonText, styles.darkText]}>
                   Next level
@@ -487,7 +493,11 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               </Pressable>
             </View>
           </View>
-        </View>
+        </Popup>
+      )}
+
+      {asking && (
+        <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
 
       {showSettings && (
@@ -534,61 +544,69 @@ export default function Crossword({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  mistakes: { fontSize: 18, fontWeight: '700', marginTop: 10 },
-  red: { color: '#ff8a8a' },
-  grid: { marginTop: 4 },
-  square: {
-    position: 'absolute',
-    borderRadius: 4,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  num: { position: 'absolute', top: 1, left: 3, fontWeight: '700', color: INK },
-  letter: { fontWeight: '900', color: INK },
-  clueBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 'auto',
-    marginHorizontal: 12,
-    alignSelf: 'stretch',
-    borderRadius: 14,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    gap: 8,
-  },
-  clueText: { flex: 1 },
-  clueLabel: { fontSize: 12, fontWeight: '700' },
-  clue: { fontSize: 17, fontWeight: '700', marginTop: 2 },
-  arrow: { fontSize: 22, paddingHorizontal: 6 },
-  keyboard: { marginTop: 10, gap: 6, alignItems: 'center' },
-  keyRow: { flexDirection: 'row', gap: 4 },
-  key: {
-    height: 44,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  keyText: { fontSize: 18, fontWeight: '800' },
-  tools: { flexDirection: 'row', gap: 10, marginTop: 10, marginBottom: 12 },
-  exCell: {
-    position: 'absolute',
-    backgroundColor: SQUARE,
-    borderRadius: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  exNum: {
-    position: 'absolute',
-    top: 0,
-    left: 2,
-    fontSize: 8,
-    fontWeight: '700',
-    color: INK,
-  },
-  exLetter: { fontSize: 16, fontWeight: '900', color: INK },
-  exRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  exClue: { flexShrink: 1, fontSize: 13, lineHeight: 19 },
-  gold: { color: '#ffd84d' },
-  darkText: { color: INK },
-});
+const styles = skinned(
+  StyleSheet.create({
+    mistakes: { fontSize: 18, fontWeight: '700', marginTop: 10 },
+    red: { color: '#ff8a8a' },
+    grid: { marginTop: 4 },
+    square: {
+      position: 'absolute',
+      borderRadius: 4,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    num: {
+      position: 'absolute',
+      top: 1,
+      left: 3,
+      fontWeight: '700',
+      color: INK,
+    },
+    letter: { fontWeight: '900', color: INK },
+    clueBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginTop: 'auto',
+      marginHorizontal: 12,
+      alignSelf: 'stretch',
+      borderRadius: 14,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      gap: 8,
+    },
+    clueText: { flex: 1 },
+    clueLabel: { fontSize: 12, fontWeight: '700' },
+    clue: { fontSize: 17, fontWeight: '700', marginTop: 2 },
+    arrow: { fontSize: 22, paddingHorizontal: 6 },
+    keyboard: { marginTop: 10, gap: 6, alignItems: 'center' },
+    keyRow: { flexDirection: 'row', gap: 4 },
+    key: {
+      height: 44,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    keyText: { fontSize: 18, fontWeight: '800' },
+    tools: { flexDirection: 'row', gap: 10, marginTop: 10, marginBottom: 12 },
+    exCell: {
+      position: 'absolute',
+      backgroundColor: SQUARE,
+      borderRadius: 3,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    exNum: {
+      position: 'absolute',
+      top: 0,
+      left: 2,
+      fontSize: 8,
+      fontWeight: '700',
+      color: INK,
+    },
+    exLetter: { fontSize: 16, fontWeight: '900', color: INK },
+    exRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    exClue: { flexShrink: 1, fontSize: 13, lineHeight: 19 },
+    gold: { color: '#ffd84d' },
+    darkText: { color: INK },
+  }),
+);

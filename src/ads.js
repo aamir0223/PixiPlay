@@ -16,15 +16,25 @@ import mobileAds, {
   RewardedAdEventType,
 } from 'react-native-google-mobile-ads';
 import { Text } from './text';
+import { NAVY } from './premium';
 import { REWARD_COINS, shouldShowInterstitial } from './adsLogic';
 
-// These are Google's TEST ad unit ids: they show clearly marked test ads and
-// earn nothing. Before the release that carries real ads, make an AdMob
-// account, create a banner ad unit, and put its id here (and put your AdMob
-// app id in app.json).
-export const BANNER_UNIT_ID = 'ca-app-pub-3940256099942544/9214589741';
-export const INTERSTITIAL_UNIT_ID = 'ca-app-pub-3940256099942544/1033173712';
-export const REWARDED_UNIT_ID = 'ca-app-pub-3940256099942544/5224354917';
+// PixiPlay's real AdMob ad units. Development builds use Google's TEST units
+// instead: tapping your own real ads can get the AdMob account suspended.
+// The AdMob app id is in app.json.
+const unit = (real, test) => (__DEV__ ? test : real);
+export const BANNER_UNIT_ID = unit(
+  'ca-app-pub-9188817488048780/4909528274',
+  'ca-app-pub-3940256099942544/9214589741',
+);
+export const INTERSTITIAL_UNIT_ID = unit(
+  'ca-app-pub-9188817488048780/3886064521',
+  'ca-app-pub-3940256099942544/1033173712',
+);
+export const REWARDED_UNIT_ID = unit(
+  'ca-app-pub-9188817488048780/3081441287',
+  'ca-app-pub-3940256099942544/5224354917',
+);
 
 const REQUEST = { requestNonPersonalizedAdsOnly: true };
 
@@ -58,7 +68,7 @@ export function HomeBanner() {
     <View style={{ alignItems: 'center' }} accessibilityLabel="Advertisement">
       <BannerAd
         unitId={BANNER_UNIT_ID}
-        size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
+        size={BannerAdSize.BANNER} // the smallest: 320×50
         requestOptions={{ requestNonPersonalizedAdsOnly: true }}
         onAdFailedToLoad={error => {
           console.warn('Banner ad did not load:', error && error.message);
@@ -155,8 +165,9 @@ function loadRewarded() {
   rewarded.load();
 }
 
-// A button: "Watch an ad · +20 coins". Only shows when an ad is ready.
-export function FreeCoinsButton({ setProgress, theme }) {
+// Whether a rewarded ad can be shown now, and a way to show it. `onEarned` runs
+// if the player watched enough to get the reward; `onClosed` runs afterwards.
+export function useRewardedAd() {
   const [ready, setReady] = useState(rewardedReady);
   useEffect(() => {
     watchers.add(setReady);
@@ -168,28 +179,35 @@ export function FreeCoinsButton({ setProgress, theme }) {
       watchers.delete(setReady);
     };
   }, []);
-  if (!ready) return null;
-  const watch = () => {
+  const watch = (onEarned, onClosed = () => {}) => {
+    if (!rewardedReady) return;
     const ad = rewarded;
     const offEarned = ad.addAdEventListener(
       RewardedAdEventType.EARNED_REWARD,
-      () => {
-        setProgress(p => ({ ...p, coins: p.coins + REWARD_COINS }));
-      },
+      onEarned,
     );
-    const offClosed = ad.addAdEventListener(AdEventType.CLOSED, () => {
+    const done = () => {
       offEarned();
       offClosed();
       loadRewarded();
-    });
+      onClosed();
+    };
+    const offClosed = ad.addAdEventListener(AdEventType.CLOSED, done);
     try {
       ad.show();
     } catch (e) {
-      offEarned();
-      offClosed();
-      loadRewarded();
+      done();
     }
   };
+  return { ready, watch };
+}
+
+// A button: "Watch an ad · +20 coins". Only shows when an ad is ready.
+export function FreeCoinsButton({ setProgress, theme }) {
+  const { ready, watch: show } = useRewardedAd();
+  if (!ready) return null;
+  const watch = () =>
+    show(() => setProgress(p => ({ ...p, coins: p.coins + REWARD_COINS })));
   return (
     <Pressable
       onPress={watch}
@@ -199,12 +217,14 @@ export function FreeCoinsButton({ setProgress, theme }) {
         alignSelf: 'center',
         marginTop: 14,
         paddingVertical: 10,
-        paddingHorizontal: 18,
-        borderRadius: 16,
-        backgroundColor: theme.colors[0],
+        paddingHorizontal: 20,
+        borderRadius: 24,
+        borderWidth: 1.5,
+        borderColor: NAVY.gold,
+        backgroundColor: NAVY.deep,
       }}
     >
-      <Text style={{ color: '#1a1030', fontSize: 15, fontWeight: '800' }}>
+      <Text style={{ color: NAVY.gold, fontSize: 15, fontWeight: '800' }}>
         ▶ Watch an ad · +{REWARD_COINS} coins
       </Text>
     </Pressable>

@@ -76,7 +76,7 @@ test('the home screen has a Merge Numbers card that opens its levels', async () 
   const { target, par, limit } = levelGoal(1);
   const text = screenText(root);
   expect(text).toContain('Level 1');
-  expect(text).toContain(`★★★ in ${par} moves`);
+  expect(text).toContain(`in ${par} moves`);
   expect(text).toContain(String(limit));
   expect(text).toContain(`Make ${target}!`);
   expect((await saved()).merge.round).toEqual(newRound(1));

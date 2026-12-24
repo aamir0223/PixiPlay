@@ -157,7 +157,45 @@ def wrong():
     return room(soften(t, 0.45), wet=0.1, seconds=0.15)
 
 
-SOUNDS = [('pour', pour, 0.45), ('pop', pop, 0.6), ('win', win, 0.7), ('wrong', wrong, 0.5)]
+def dice():
+    # Dice tumbling: quick wooden knocks that slow down, then it settles.
+    t = []
+    for k, at in enumerate([0.0, 0.05, 0.11, 0.18, 0.27, 0.39]):
+        knock = marimba(random.choice([D5, E5, G5, A5]) * random.uniform(0.96, 1.04), 0.09)
+        add(t, knock, at, gain=1.0 - k * 0.08)
+    add(t, bell(C6, 0.4), 0.45, gain=0.35)
+    return room(soften(t, 0.2), wet=0.1, seconds=0.15)
+
+
+def hop():
+    # One step: a springy "boing" with a wooden tap, clear on a phone speaker.
+    t = drop(E5, 0.13)
+    add(t, marimba(E6, 0.1), 0.0, gain=0.45)
+    return soften(t, 0.15)
+
+
+def caught():
+    # A player is sent home: notes tumbling down.
+    t = []
+    for k, f in enumerate([G5, E5, C5, G4]):
+        add(t, marimba(f, 0.22), k * 0.075, gain=0.9)
+    add(t, drop(C4, 0.16), 0.32, gain=0.8)
+    return room(soften(t, 0.3), wet=0.14, seconds=0.2)
+
+
+def laser():
+    out = []
+    phase = 0.0
+    n = int(RATE * 0.22)
+    for i in range(n):
+        u = i / n
+        phase += 2 * math.pi * (1800 - 1500 * u) / RATE
+        out.append(math.sin(phase) * (1 - u) ** 2 * min(1, i / 80))
+    return out
+
+
+SOUNDS = [('laser', laser, 0.4), ('pour', pour, 0.45), ('pop', pop, 0.6), ('win', win, 0.7), ('wrong', wrong, 0.5),
+          ('dice', dice, 0.6), ('hop', hop, 0.85), ('caught', caught, 0.6)]
 
 if __name__ == '__main__':
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

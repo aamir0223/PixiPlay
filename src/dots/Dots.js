@@ -12,16 +12,18 @@ import {
 import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
-import { HowToPlay, usePlaying } from '../GameMenu';
+import { HowToPlay, usePlaying, useQuitAsk } from '../GameMenu';
 import {
   Background,
   Button,
   CoinPill,
   Confetti,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
 import {
   CPU_LEVELS,
   SIZES,
@@ -32,6 +34,8 @@ import {
   score,
   winner,
 } from './logic';
+import { NAVY } from '../premium';
+import { skinned } from '../skin';
 
 export const PLAYER_COLORS = { 1: '#ff5c7a', 2: '#4fc3f7' };
 const NAMES = { 1: 'Player 1', 2: 'Player 2' };
@@ -244,6 +248,7 @@ function Match({ progress, setProgress, onMenu }) {
   const [showSettings, setShowSettings] = useState(false);
   const [showEnd, setShowEnd] = useState(false);
   const win = winner(game);
+  const { asking, ask, resume } = useQuitAsk(win !== null, onMenu);
 
   const setGame = g => {
     setGameState(g);
@@ -253,7 +258,8 @@ function Match({ progress, setProgress, onMenu }) {
     }));
   };
 
-  const cpuTurn = !!game.cpu && game.turn === 2 && win === null;
+  // The computer waits while the player is asked about quitting.
+  const cpuTurn = !!game.cpu && game.turn === 2 && win === null && !asking;
   const cpuCoins = CPU_LEVELS.find(l => l.key === game.cpu)?.coins ?? 0;
 
   const onDraw = (kind, r, c) => {
@@ -345,7 +351,7 @@ function Match({ progress, setProgress, onMenu }) {
       <View style={shared.header}>
         <View style={shared.headerLeft}>
           <Pressable
-            onPress={onMenu}
+            onPress={ask}
             accessibilityRole="button"
             accessibilityLabel="Back"
             hitSlop={8}
@@ -413,7 +419,7 @@ function Match({ progress, setProgress, onMenu }) {
       </View>
 
       {showEnd && win !== null && (
-        <View style={shared.overlay}>
+        <Popup>
           {win !== 0 && (
             <Confetti
               width={width}
@@ -421,7 +427,7 @@ function Match({ progress, setProgress, onMenu }) {
               colors={[PLAYER_COLORS[win], '#ffd84d', '#ffffff']}
             />
           )}
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             <Text
               style={[
                 shared.winTitle,
@@ -452,7 +458,7 @@ function Match({ progress, setProgress, onMenu }) {
                 onPress={onMenu}
                 accessibilityRole="button"
                 accessibilityLabel="Menu"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Menu
@@ -462,7 +468,7 @@ function Match({ progress, setProgress, onMenu }) {
                 onPress={again}
                 accessibilityRole="button"
                 accessibilityLabel="Play again"
-                style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                style={[shared.button, shared.popPrimary]}
               >
                 <Text style={[shared.buttonText, styles.darkText]}>
                   Play again
@@ -470,7 +476,11 @@ function Match({ progress, setProgress, onMenu }) {
               </Pressable>
             </View>
           </View>
-        </View>
+        </Popup>
+      )}
+
+      {asking && (
+        <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
 
       {showSettings && (
@@ -566,7 +576,7 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
             onPress={onPlay}
             accessibilityRole="button"
             accessibilityLabel="Continue game"
-            style={[styles.bigButton, { backgroundColor: theme.colors[0] }]}
+            style={[styles.bigButton, { backgroundColor: NAVY.gold }]}
           >
             <Text style={[styles.bigText, styles.darkText]}>Continue game</Text>
             <Text style={[styles.bigSub, styles.darkText]}>
@@ -591,15 +601,14 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
               style={[
                 styles.choice,
                 {
-                  backgroundColor:
-                    mode === key ? theme.colors[0] : theme.button,
+                  backgroundColor: mode === key ? NAVY.gold : theme.button,
                 },
               ]}
             >
               <Text
                 style={[
                   styles.choiceText,
-                  { color: mode === key ? '#1a1030' : theme.text },
+                  { color: mode === key ? '#130a3a' : theme.text },
                 ]}
               >
                 {label}
@@ -621,8 +630,7 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
                   styles.levelChoice,
                   {
                     backgroundColor: theme.button,
-                    borderColor:
-                      level === l.key ? theme.colors[0] : 'transparent',
+                    borderColor: level === l.key ? NAVY.gold : 'transparent',
                   },
                 ]}
               >
@@ -651,7 +659,7 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
                 styles.sizeCard,
                 {
                   backgroundColor: theme.button,
-                  borderColor: x.n === size ? theme.colors[0] : 'transparent',
+                  borderColor: x.n === size ? NAVY.gold : 'transparent',
                 },
               ]}
             >
@@ -750,93 +758,95 @@ export default function Dots({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  scores: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 14,
-    width: '100%',
-    maxWidth: 420,
-    paddingHorizontal: 20,
-  },
-  scoreCard: {
-    flex: 1,
-    borderRadius: 16,
-    borderWidth: 3,
-    paddingVertical: 8,
-    alignItems: 'center',
-  },
-  scoreDot: { width: 14, height: 14, borderRadius: 7 },
-  scoreName: { fontSize: 15, fontWeight: '800', marginTop: 2 },
-  scoreNum: { fontSize: 30, fontWeight: '900' },
-  turn: { fontSize: 13, fontWeight: '700' },
-  boardWrap: { flex: 1, justifyContent: 'center' },
-  touch: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  line: { borderRadius: 3 },
-  emptyLine: { backgroundColor: 'rgba(255,255,255,0.13)' },
-  dot: { position: 'absolute', borderRadius: 6, backgroundColor: '#ffffff' },
-  box: {
-    position: 'absolute',
-    borderRadius: 8,
-    opacity: 0.75,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  boxText: { color: '#fff', fontWeight: '900' },
-  footer: { marginBottom: 18 },
-  final: { fontSize: 40, fontWeight: '900' },
-  darkText: { color: '#1a1030' },
-  menuScroll: { width: '100%', maxWidth: 420, marginTop: 20 },
-  bigButton: {
-    marginHorizontal: 20,
-    marginBottom: 8,
-    borderRadius: 16,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  bigText: { fontSize: 18, fontWeight: '800' },
-  bigSub: { fontSize: 13, marginTop: 2 },
-  section: {
-    fontSize: 18,
-    fontWeight: '800',
-    marginTop: 12,
-    marginBottom: 10,
-    marginHorizontal: 20,
-  },
-  sizes: { flexDirection: 'row', gap: 10, paddingHorizontal: 20 },
-  sizeCard: {
-    flex: 1,
-    borderRadius: 16,
-    borderWidth: 3,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  miniGrid: { width: 50, height: 50, marginBottom: 8, marginLeft: 6 },
-  miniDot: {
-    position: 'absolute',
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#fff',
-  },
-  sizeName: { fontSize: 16, fontWeight: '800' },
-  sizeSub: { fontSize: 12, marginTop: 2 },
-  choiceRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20 },
-  levelRow: { marginTop: 10 },
-  choice: {
-    flex: 1,
-    borderRadius: 14,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  levelChoice: { borderWidth: 3, paddingVertical: 8 },
-  choiceText: { fontSize: 15, fontWeight: '800' },
-  gold: { color: '#ffd84d' },
-  tally: { marginHorizontal: 20, borderRadius: 16, padding: 14, gap: 8 },
-  tallyItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tallyText: { fontSize: 16, fontWeight: '700' },
-});
+const styles = skinned(
+  StyleSheet.create({
+    scores: {
+      flexDirection: 'row',
+      gap: 12,
+      marginTop: 14,
+      width: '100%',
+      maxWidth: 420,
+      paddingHorizontal: 20,
+    },
+    scoreCard: {
+      flex: 1,
+      borderRadius: 16,
+      borderWidth: 3,
+      paddingVertical: 8,
+      alignItems: 'center',
+    },
+    scoreDot: { width: 14, height: 14, borderRadius: 7 },
+    scoreName: { fontSize: 15, fontWeight: '800', marginTop: 2 },
+    scoreNum: { fontSize: 30, fontWeight: '900' },
+    turn: { fontSize: 13, fontWeight: '700' },
+    boardWrap: { flex: 1, justifyContent: 'center' },
+    touch: {
+      position: 'absolute',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    line: { borderRadius: 3 },
+    emptyLine: { backgroundColor: 'rgba(255,255,255,0.13)' },
+    dot: { position: 'absolute', borderRadius: 6, backgroundColor: '#ffffff' },
+    box: {
+      position: 'absolute',
+      borderRadius: 8,
+      opacity: 0.75,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    boxText: { color: '#fff', fontWeight: '900' },
+    footer: { marginBottom: 18 },
+    final: { fontSize: 40, fontWeight: '900' },
+    darkText: { color: '#130a3a' },
+    menuScroll: { width: '100%', maxWidth: 420, marginTop: 20 },
+    bigButton: {
+      marginHorizontal: 20,
+      marginBottom: 8,
+      borderRadius: 16,
+      paddingVertical: 14,
+      alignItems: 'center',
+    },
+    bigText: { fontSize: 18, fontWeight: '800' },
+    bigSub: { fontSize: 13, marginTop: 2 },
+    section: {
+      fontSize: 18,
+      fontWeight: '800',
+      marginTop: 12,
+      marginBottom: 10,
+      marginHorizontal: 20,
+    },
+    sizes: { flexDirection: 'row', gap: 10, paddingHorizontal: 20 },
+    sizeCard: {
+      flex: 1,
+      borderRadius: 16,
+      borderWidth: 3,
+      paddingVertical: 14,
+      alignItems: 'center',
+    },
+    miniGrid: { width: 50, height: 50, marginBottom: 8, marginLeft: 6 },
+    miniDot: {
+      position: 'absolute',
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: '#fff',
+    },
+    sizeName: { fontSize: 16, fontWeight: '800' },
+    sizeSub: { fontSize: 12, marginTop: 2 },
+    choiceRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 20 },
+    levelRow: { marginTop: 10 },
+    choice: {
+      flex: 1,
+      borderRadius: 14,
+      paddingVertical: 12,
+      alignItems: 'center',
+    },
+    levelChoice: { borderWidth: 3, paddingVertical: 8 },
+    choiceText: { fontSize: 15, fontWeight: '800' },
+    gold: { color: '#ffd84d' },
+    tally: { marginHorizontal: 20, borderRadius: 16, padding: 14, gap: 8 },
+    tallyItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    tallyText: { fontSize: 16, fontWeight: '700' },
+  }),
+);

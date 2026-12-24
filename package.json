@@ -17,7 +17,8 @@
     "react-native-google-mobile-ads": "^17.5.0",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-sound": "^0.13.0",
-    "react-native-svg": "^15.16.2"
+    "react-native-svg": "^15.16.2",
+    "react-native-webview": "^14.0.1"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

@@ -7,6 +7,8 @@ import { setFeedbackOptions } from './feedback';
 import { START_COINS } from './coins';
 import { BLOCKFIT_RULES } from './progress';
 import { THEMES } from './ui';
+import { HintsContext } from './hints';
+import { setSkin } from './skin';
 import Home from './Home';
 import ColorSort from './ColorSort';
 import BlockFit from './blockfit/BlockFit';
@@ -26,14 +28,16 @@ import Snake from './snake/Snake';
 import Memory from './memory/Memory';
 import Bubble from './bubble/Bubble';
 import Ludo from './ludo/Ludo';
+import Turbo from './turbo/Turbo';
 
 const NEW_PLAYER = {
   levelNumber: 1,
-  themeKey: 'space',
+  themeKey: 'ocean',
+  owned: [],
   board: null,
   stars: {},
   unlocked: 1,
-  settings: { sound: true, vibration: true },
+  settings: { sound: true, vibration: true, hints: true },
   coins: START_COINS,
   daily: { streak: 0, best: 0, lastWonDate: null, board: null, stars: 0 },
   blockfit: {
@@ -75,6 +79,8 @@ export default function Main() {
   const [progress, setProgress] = useState(null);
   const [screen, setScreen] = useState('home'); // 'home', 'colorsort', 'blockfit', 'tileslide', 'merge', 'pixel', 'sudoku', 'crossword', 'wordsearch', 'timetwin', 'seesaw', 'space', 'dressup', 'pop', 'dots', 'snake', 'memory', 'bubble' or 'ludo'
 
+  const [tab, setTab] = useState('home'); // the tab open on the home screen
+
   useEffect(() => {
     loadProgress().then(saved => setProgress(saved || NEW_PLAYER));
   }, []);
@@ -92,12 +98,17 @@ export default function Main() {
   // Android's back button goes from a game to the home screen.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (screen === 'home') return false;
+      if (screen === 'home') {
+        if (tab === 'home') return false;
+        setTab('home');
+        return true;
+      }
+      if (screen === 'turbo') return false; // the race screen handles it
       setScreen('home');
       return true;
     });
     return () => sub.remove();
-  }, [screen]);
+  }, [screen, tab]);
 
   // While developing, a code reload can add a new game while old progress is
   // still in memory: fill in any missing part before drawing.
@@ -108,98 +119,128 @@ export default function Main() {
   }, [missing]);
 
   if (!progress || missing)
-    return <View style={{ flex: 1, backgroundColor: THEMES.space.bgTop }} />;
+    return <View style={{ flex: 1, backgroundColor: THEMES.ocean.bgTop }} />;
 
-  const goHome = () => setScreen('home');
-  if (screen === 'colorsort')
+  setSkin(progress.themeKey);
+  const screenNow = () => {
+    const goHome = () => setScreen('home');
+    if (screen === 'turbo')
+      return (
+        <Turbo progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'colorsort')
+      return (
+        <ColorSort
+          progress={progress}
+          setProgress={setProgress}
+          onHome={goHome}
+        />
+      );
+    if (screen === 'blockfit')
+      return (
+        <BlockFit
+          progress={progress}
+          setProgress={setProgress}
+          onHome={goHome}
+        />
+      );
+    if (screen === 'tileslide')
+      return (
+        <TileSlide
+          progress={progress}
+          setProgress={setProgress}
+          onHome={goHome}
+        />
+      );
+    if (screen === 'merge')
+      return (
+        <Merge progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'pixel')
+      return (
+        <Pixel progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'sudoku')
+      return (
+        <Sudoku progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'crossword')
+      return (
+        <Crossword
+          progress={progress}
+          setProgress={setProgress}
+          onHome={goHome}
+        />
+      );
+    if (screen === 'wordsearch')
+      return (
+        <WordSearch
+          progress={progress}
+          setProgress={setProgress}
+          onHome={goHome}
+        />
+      );
+    if (screen === 'timetwin')
+      return (
+        <TimeTwin
+          progress={progress}
+          setProgress={setProgress}
+          onHome={goHome}
+        />
+      );
+    if (screen === 'seesaw')
+      return (
+        <Seesaw progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'space')
+      return (
+        <Space progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'ludo')
+      return (
+        <Ludo progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'bubble')
+      return (
+        <Bubble progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'memory')
+      return (
+        <Memory progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'snake')
+      return (
+        <Snake progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'dots')
+      return (
+        <Dots progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'pop')
+      return (
+        <Pop progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'dressup')
+      return (
+        <Dressup
+          progress={progress}
+          setProgress={setProgress}
+          onHome={goHome}
+        />
+      );
     return (
-      <ColorSort
+      <Home
         progress={progress}
         setProgress={setProgress}
-        onHome={goHome}
+        onOpen={setScreen}
+        tab={tab}
+        onTab={setTab}
       />
     );
-  if (screen === 'blockfit')
-    return (
-      <BlockFit progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'tileslide')
-    return (
-      <TileSlide
-        progress={progress}
-        setProgress={setProgress}
-        onHome={goHome}
-      />
-    );
-  if (screen === 'merge')
-    return (
-      <Merge progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'pixel')
-    return (
-      <Pixel progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'sudoku')
-    return (
-      <Sudoku progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'crossword')
-    return (
-      <Crossword
-        progress={progress}
-        setProgress={setProgress}
-        onHome={goHome}
-      />
-    );
-  if (screen === 'wordsearch')
-    return (
-      <WordSearch
-        progress={progress}
-        setProgress={setProgress}
-        onHome={goHome}
-      />
-    );
-  if (screen === 'timetwin')
-    return (
-      <TimeTwin progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'seesaw')
-    return (
-      <Seesaw progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'space')
-    return (
-      <Space progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'ludo')
-    return (
-      <Ludo progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'bubble')
-    return (
-      <Bubble progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'memory')
-    return (
-      <Memory progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'snake')
-    return (
-      <Snake progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'dots')
-    return (
-      <Dots progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'pop')
-    return (
-      <Pop progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
-  if (screen === 'dressup')
-    return (
-      <Dressup progress={progress} setProgress={setProgress} onHome={goHome} />
-    );
+  };
   return (
-    <Home progress={progress} setProgress={setProgress} onOpen={setScreen} />
+    <HintsContext.Provider value={progress.settings.hints !== false}>
+      {screenNow()}
+    </HintsContext.Provider>
   );
 }

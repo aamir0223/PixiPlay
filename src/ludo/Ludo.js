@@ -3,6 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  BackHandler,
+  Image,
   Pressable,
   ScrollView,
   StatusBar,
@@ -10,30 +12,28 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Text, AnimatedText } from '../text';
+import { Text } from '../text';
 import Svg, {
-  Circle,
-  Defs,
   Ellipse,
   G,
-  LinearGradient,
   Polygon,
   Rect,
-  Stop,
   Text as SvgText,
 } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
-import { HowToPlay, usePlaying } from '../GameMenu';
+import { HowToPlay } from '../GameMenu';
 import {
   Background,
   Button,
   CoinPill,
   Confetti,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
 import {
   COLORS,
   HOME,
@@ -49,6 +49,10 @@ import {
   newGame,
   roll,
 } from './logic';
+import { NAVY } from '../premium';
+import { skin, skinned } from '../skin';
+import { Icon as AppIcon } from '../icons';
+import { Icon as AppIcon2 } from '../designIcons';
 
 export const WIN_COINS = 15; // for beating the computer
 
@@ -154,16 +158,6 @@ function Dice({ value, size }) {
   );
 }
 
-// A darker shade of a #rrggbb color (k = 0..1 of the way to black).
-const shade = (hex, k) => {
-  const n = parseInt(hex.slice(1), 16);
-  const f = v => Math.round(v * (1 - k));
-  const r = f(n >> 16);
-  const g = f((n >> 8) & 255);
-  const b = f(n & 255);
-  return `rgb(${r},${g},${b})`;
-};
-
 // Which way each player's start square points (the way tokens walk off it).
 const START_ARROWS = [
   [1, 0],
@@ -171,41 +165,44 @@ const START_ARROWS = [
   [-1, 0],
   [0, -1],
 ];
+// The board's own, brighter shades of the four colors, and their pale floors.
+const PAINT = ['#e71d36', '#23a82b', '#f7b80d', '#1683e2'];
+const FLOOR = ['#ffdfe4', '#d9fbdc', '#fff2d2', '#d6edff'];
 
 // The board picture: corners, track, lanes, stars and the middle. The corner
 // of the player whose turn it is (`active`) gets a gold ring.
 function BoardArt({ size, active }) {
   const sq = size / 15;
+  const square = (key, c, r, fill) => (
+    <Rect
+      key={key}
+      x={c * sq}
+      y={r * sq}
+      width={sq}
+      height={sq}
+      fill={fill}
+      stroke="#cfd3e4"
+      strokeWidth={0.8}
+    />
+  );
   const cells = [];
   TRACK_CELLS.forEach(([c, r], i) => {
     const startOf = START.indexOf(i);
     const star = STARS.includes(i);
     cells.push(
-      <Rect
-        key={`t${i}`}
-        x={c * sq}
-        y={r * sq}
-        width={sq}
-        height={sq}
-        fill={
-          startOf >= 0
-            ? `url(#g${startOf})`
-            : star
-            ? '#fff6d6'
-            : (c + r) % 2
-            ? '#ffffff'
-            : '#f6f3fb'
-        }
-        stroke="#d6d0e2"
-        strokeWidth={0.8}
-      />,
+      square(
+        `t${i}`,
+        c,
+        r,
+        startOf >= 0 ? PAINT[startOf] : star ? '#fff1c9' : '#f8f9fe',
+      ),
     );
     if (startOf >= 0) {
       // A white arrow showing the way out.
       const [dx, dy] = START_ARROWS[startOf];
       const cx = (c + 0.5) * sq;
       const cy = (r + 0.5) * sq;
-      const a = sq * 0.3;
+      const a = sq * 0.32;
       const pts = [
         [cx + dx * a, cy + dy * a],
         [cx - dx * a * 0.6 - dy * a * 0.8, cy - dy * a * 0.6 + dx * a * 0.8],
@@ -220,9 +217,9 @@ function BoardArt({ size, active }) {
         <SvgText
           key={`s${i}`}
           x={(c + 0.5) * sq}
-          y={(r + 0.74) * sq}
-          fontSize={sq * 0.72}
-          fill="#f2b400"
+          y={(r + 0.78) * sq}
+          fontSize={sq * 0.86}
+          fill="#ffae00"
           textAnchor="middle"
         >
           ★
@@ -231,18 +228,7 @@ function BoardArt({ size, active }) {
   });
   LANE_CELLS.forEach((lane, pl) =>
     lane.forEach(([c, r], i) =>
-      cells.push(
-        <Rect
-          key={`l${pl}-${i}`}
-          x={c * sq}
-          y={r * sq}
-          width={sq}
-          height={sq}
-          fill={`url(#g${pl})`}
-          stroke="#d6d0e2"
-          strokeWidth={0.8}
-        />,
-      ),
+      cells.push(square(`l${pl}-${i}`, c, r, PAINT[pl])),
     ),
   );
   const m = 7.5 * sq;
@@ -254,14 +240,6 @@ function BoardArt({ size, active }) {
   ];
   return (
     <Svg width={size} height={size}>
-      <Defs>
-        {COLORS.map((col, pl) => (
-          <LinearGradient key={pl} id={`g${pl}`} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={col.color} />
-            <Stop offset="1" stopColor={shade(col.color, 0.22)} />
-          </LinearGradient>
-        ))}
-      </Defs>
       <Rect x={0} y={0} width={size} height={size} fill="#ffffff" />
       {YARDS.map(([ox, oy], pl) => (
         <G key={`y${pl}`}>
@@ -270,26 +248,17 @@ function BoardArt({ size, active }) {
             y={oy * sq}
             width={6 * sq}
             height={6 * sq}
-            fill={`url(#g${pl})`}
+            fill={PAINT[pl]}
           />
           <Rect
-            x={(ox + 0.85) * sq}
-            y={(oy + 0.95) * sq}
-            width={4.3 * sq}
-            height={4.3 * sq}
-            rx={sq * 0.7}
-            fill={shade(COLORS[pl].color, 0.35)}
-            opacity={0.35}
-          />
-          <Rect
-            x={(ox + 0.85) * sq}
-            y={(oy + 0.85) * sq}
-            width={4.3 * sq}
-            height={4.3 * sq}
-            rx={sq * 0.7}
-            fill="#ffffff"
-            stroke={active === pl ? '#ffd84d' : 'none'}
-            strokeWidth={active === pl ? 3 : 0}
+            x={(ox + 0.6) * sq}
+            y={(oy + 0.6) * sq}
+            width={4.8 * sq}
+            height={4.8 * sq}
+            rx={sq * 0.8}
+            fill={FLOOR[pl]}
+            stroke={active === pl ? '#ffe14d' : '#ffffff'}
+            strokeWidth={active === pl ? 5 : 3}
           />
           {[
             [2, 2],
@@ -297,25 +266,17 @@ function BoardArt({ size, active }) {
             [2, 4],
             [4, 4],
           ].map(([x, y], k) => (
-            <G key={k}>
-              <Circle
-                cx={(ox + x) * sq}
-                cy={(oy + y) * sq}
-                r={sq * 0.66}
-                fill={COLORS[pl].light}
-                stroke={COLORS[pl].color}
-                strokeWidth={2}
-              />
-              <Circle
-                cx={(ox + x) * sq}
-                cy={(oy + y) * sq}
-                r={sq * 0.38}
-                fill="none"
-                stroke={COLORS[pl].color}
-                strokeWidth={1}
-                opacity={0.4}
-              />
-            </G>
+            <Ellipse
+              key={k}
+              cx={(ox + x) * sq}
+              cy={(oy + y + 0.62) * sq}
+              rx={sq * 0.82}
+              ry={sq * 0.34}
+              fill="rgba(255,255,255,0.6)"
+              stroke={PAINT[pl]}
+              strokeWidth={2}
+              opacity={0.55}
+            />
           ))}
         </G>
       ))}
@@ -324,47 +285,46 @@ function BoardArt({ size, active }) {
         <Polygon
           key={`m${pl}`}
           points={pts}
-          fill={`url(#g${pl})`}
+          fill={PAINT[pl]}
           stroke="#ffffff"
-          strokeWidth={1}
+          strokeWidth={1.5}
         />
       ))}
     </Svg>
   );
 }
 
-// A map-pin shaped token: a round head with a point that stands on its square.
-function PinArt({ d, color }) {
-  const r = d * 0.44;
-  const cx = d / 2;
-  const cy = r + 2.5;
-  const tip = d * 1.2;
-  const tail = (k, e) =>
-    `${cx - k * 0.8},${cy + k * 0.6} ${cx + k * 0.8},${cy + k * 0.6} ${cx},${
-      tip + e
-    }`;
-  return (
-    <Svg width={d} height={d * 1.25} style={styles.pinSvg}>
-      <Ellipse
-        cx={cx}
-        cy={tip - 1}
-        rx={r * 0.7}
-        ry={r * 0.28}
-        fill="rgba(0,0,0,0.3)"
-      />
-      <Polygon points={tail(r + 2.5, 1.5)} fill="#ffffff" />
-      <Circle cx={cx} cy={cy} r={r + 2.5} fill="#ffffff" />
-      <Polygon points={tail(r, 0)} fill={color} />
-      <Circle cx={cx} cy={cy} r={r} fill={color} />
-      <Circle cx={cx} cy={cy} r={r * 0.5} fill="#ffffff" />
-      <Circle cx={cx} cy={cy} r={r * 0.24} fill={color} />
-    </Svg>
-  );
-}
-
-// A token; tokens that can move glow.
-function Token({ x, y, d, color, glow, onPress, label }) {
+// A player standing on their square. It hops to each new square, and the ones
+// that can move have a pulsing ring at their feet.
+function Token({
+  x,
+  y,
+  h,
+  art,
+  run,
+  walking,
+  feetAt,
+  glow,
+  front,
+  onPress,
+  label,
+}) {
   const pulse = useRef(new Animated.Value(0)).current;
+  const hop = useRef(new Animated.Value(0)).current;
+  // While walking, the running pictures play; the child faces the way they go.
+  const [step, setStep] = useState(0);
+  const lastX = useRef(x);
+  const facing = useRef(1);
+  if (Math.abs(x - lastX.current) > 1) {
+    facing.current = x < lastX.current ? -1 : 1;
+    lastX.current = x;
+  }
+  if (!walking) facing.current = 1;
+  useEffect(() => {
+    if (!walking) return;
+    const id = setInterval(() => setStep(n => (n + 1) % run.length), 60);
+    return () => clearInterval(id);
+  }, [walking, run]);
   useEffect(() => {
     if (!glow) return;
     const loop = Animated.loop(
@@ -382,8 +342,29 @@ function Token({ x, y, d, color, glow, onPress, label }) {
       ]),
     );
     loop.start();
-    return () => loop.stop();
+    return () => {
+      loop.stop();
+      pulse.setValue(0);
+    };
   }, [glow, pulse]);
+  useEffect(() => {
+    const jump = Animated.sequence([
+      Animated.timing(hop, {
+        toValue: 1,
+        duration: 65,
+        useNativeDriver: true,
+      }),
+      Animated.timing(hop, {
+        toValue: 0,
+        duration: 70,
+        useNativeDriver: true,
+      }),
+    ]);
+    jump.start();
+    return () => jump.stop();
+  }, [x, y, hop]);
+  const w = (h * 132) / 142;
+  const [fx, fy] = feetAt;
   return (
     <Pressable
       onPress={onPress}
@@ -393,37 +374,246 @@ function Token({ x, y, d, color, glow, onPress, label }) {
       hitSlop={6}
       style={[
         styles.tokenBox,
-        { left: x - d / 2, top: y - d * 1.05, width: d, height: d * 1.25 },
+        {
+          left: x - w * fx,
+          top: y - h * fy,
+          width: w,
+          height: h,
+          zIndex: Math.round(y) + (front ? 1000 : 0),
+        },
       ]}
     >
-      {glow && (
-        <Animated.View
-          style={[
-            styles.glow,
+      {/* a child who can move pops up: grows and bounces from their feet */}
+      <Animated.Image
+        source={walking ? run[step] : art}
+        fadeDuration={0}
+        style={{
+          width: w,
+          height: h,
+          transformOrigin: [w * fx, h * fy, 0],
+          transform: [
             {
-              width: d * 1.5,
-              height: d * 1.5,
-              borderRadius: d,
-              opacity: pulse.interpolate({
+              translateY: hop.interpolate({
                 inputRange: [0, 1],
-                outputRange: [0.25, 0.9],
+                outputRange: [0, -h * 0.1],
               }),
-              transform: [
-                {
-                  scale: pulse.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.9, 1.15],
-                  }),
-                },
-              ],
             },
-          ]}
-        />
-      )}
-      <PinArt d={d} color={color} />
+            {
+              translateY: pulse.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0, -h * 0.14],
+              }),
+            },
+            {
+              scale: pulse.interpolate({
+                inputRange: [0, 1],
+                outputRange: [1, 1.3],
+              }),
+            },
+            { scaleX: facing.current },
+          ],
+        }}
+      />
     </Pressable>
   );
 }
+
+// The players: four children in each color, in the order of the tokens.
+const KIDS = [
+  [
+    require('../art/ludo/kidRed0.png'),
+    require('../art/ludo/kidRed1.png'),
+    require('../art/ludo/kidRed2.png'),
+    require('../art/ludo/kidRed3.png'),
+  ],
+  [
+    require('../art/ludo/kidGreen0.png'),
+    require('../art/ludo/kidGreen1.png'),
+    require('../art/ludo/kidGreen2.png'),
+    require('../art/ludo/kidGreen3.png'),
+  ],
+  [
+    require('../art/ludo/kidYellow0.png'),
+    require('../art/ludo/kidYellow1.png'),
+    require('../art/ludo/kidYellow2.png'),
+    require('../art/ludo/kidYellow3.png'),
+  ],
+  [
+    require('../art/ludo/kidBlue0.png'),
+    require('../art/ludo/kidBlue1.png'),
+    require('../art/ludo/kidBlue2.png'),
+    require('../art/ludo/kidBlue3.png'),
+  ],
+];
+
+// Six running pictures for each child, shown in turn while they walk.
+const RUN = [
+  [
+    [
+      require('../art/ludo/run/kidRed0_0.png'),
+      require('../art/ludo/run/kidRed0_1.png'),
+      require('../art/ludo/run/kidRed0_2.png'),
+      require('../art/ludo/run/kidRed0_3.png'),
+      require('../art/ludo/run/kidRed0_4.png'),
+      require('../art/ludo/run/kidRed0_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidRed1_0.png'),
+      require('../art/ludo/run/kidRed1_1.png'),
+      require('../art/ludo/run/kidRed1_2.png'),
+      require('../art/ludo/run/kidRed1_3.png'),
+      require('../art/ludo/run/kidRed1_4.png'),
+      require('../art/ludo/run/kidRed1_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidRed2_0.png'),
+      require('../art/ludo/run/kidRed2_1.png'),
+      require('../art/ludo/run/kidRed2_2.png'),
+      require('../art/ludo/run/kidRed2_3.png'),
+      require('../art/ludo/run/kidRed2_4.png'),
+      require('../art/ludo/run/kidRed2_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidRed3_0.png'),
+      require('../art/ludo/run/kidRed3_1.png'),
+      require('../art/ludo/run/kidRed3_2.png'),
+      require('../art/ludo/run/kidRed3_3.png'),
+      require('../art/ludo/run/kidRed3_4.png'),
+      require('../art/ludo/run/kidRed3_5.png'),
+    ],
+  ],
+  [
+    [
+      require('../art/ludo/run/kidGreen0_0.png'),
+      require('../art/ludo/run/kidGreen0_1.png'),
+      require('../art/ludo/run/kidGreen0_2.png'),
+      require('../art/ludo/run/kidGreen0_3.png'),
+      require('../art/ludo/run/kidGreen0_4.png'),
+      require('../art/ludo/run/kidGreen0_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidGreen1_0.png'),
+      require('../art/ludo/run/kidGreen1_1.png'),
+      require('../art/ludo/run/kidGreen1_2.png'),
+      require('../art/ludo/run/kidGreen1_3.png'),
+      require('../art/ludo/run/kidGreen1_4.png'),
+      require('../art/ludo/run/kidGreen1_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidGreen2_0.png'),
+      require('../art/ludo/run/kidGreen2_1.png'),
+      require('../art/ludo/run/kidGreen2_2.png'),
+      require('../art/ludo/run/kidGreen2_3.png'),
+      require('../art/ludo/run/kidGreen2_4.png'),
+      require('../art/ludo/run/kidGreen2_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidGreen3_0.png'),
+      require('../art/ludo/run/kidGreen3_1.png'),
+      require('../art/ludo/run/kidGreen3_2.png'),
+      require('../art/ludo/run/kidGreen3_3.png'),
+      require('../art/ludo/run/kidGreen3_4.png'),
+      require('../art/ludo/run/kidGreen3_5.png'),
+    ],
+  ],
+  [
+    [
+      require('../art/ludo/run/kidYellow0_0.png'),
+      require('../art/ludo/run/kidYellow0_1.png'),
+      require('../art/ludo/run/kidYellow0_2.png'),
+      require('../art/ludo/run/kidYellow0_3.png'),
+      require('../art/ludo/run/kidYellow0_4.png'),
+      require('../art/ludo/run/kidYellow0_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidYellow1_0.png'),
+      require('../art/ludo/run/kidYellow1_1.png'),
+      require('../art/ludo/run/kidYellow1_2.png'),
+      require('../art/ludo/run/kidYellow1_3.png'),
+      require('../art/ludo/run/kidYellow1_4.png'),
+      require('../art/ludo/run/kidYellow1_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidYellow2_0.png'),
+      require('../art/ludo/run/kidYellow2_1.png'),
+      require('../art/ludo/run/kidYellow2_2.png'),
+      require('../art/ludo/run/kidYellow2_3.png'),
+      require('../art/ludo/run/kidYellow2_4.png'),
+      require('../art/ludo/run/kidYellow2_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidYellow3_0.png'),
+      require('../art/ludo/run/kidYellow3_1.png'),
+      require('../art/ludo/run/kidYellow3_2.png'),
+      require('../art/ludo/run/kidYellow3_3.png'),
+      require('../art/ludo/run/kidYellow3_4.png'),
+      require('../art/ludo/run/kidYellow3_5.png'),
+    ],
+  ],
+  [
+    [
+      require('../art/ludo/run/kidBlue0_0.png'),
+      require('../art/ludo/run/kidBlue0_1.png'),
+      require('../art/ludo/run/kidBlue0_2.png'),
+      require('../art/ludo/run/kidBlue0_3.png'),
+      require('../art/ludo/run/kidBlue0_4.png'),
+      require('../art/ludo/run/kidBlue0_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidBlue1_0.png'),
+      require('../art/ludo/run/kidBlue1_1.png'),
+      require('../art/ludo/run/kidBlue1_2.png'),
+      require('../art/ludo/run/kidBlue1_3.png'),
+      require('../art/ludo/run/kidBlue1_4.png'),
+      require('../art/ludo/run/kidBlue1_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidBlue2_0.png'),
+      require('../art/ludo/run/kidBlue2_1.png'),
+      require('../art/ludo/run/kidBlue2_2.png'),
+      require('../art/ludo/run/kidBlue2_3.png'),
+      require('../art/ludo/run/kidBlue2_4.png'),
+      require('../art/ludo/run/kidBlue2_5.png'),
+    ],
+    [
+      require('../art/ludo/run/kidBlue3_0.png'),
+      require('../art/ludo/run/kidBlue3_1.png'),
+      require('../art/ludo/run/kidBlue3_2.png'),
+      require('../art/ludo/run/kidBlue3_3.png'),
+      require('../art/ludo/run/kidBlue3_4.png'),
+      require('../art/ludo/run/kidBlue3_5.png'),
+    ],
+  ],
+];
+
+// Where each picture's feet are, as a share of its width and height, so that
+// every child stands in the middle of their circle.
+const FEET = [
+  [
+    [0.585, 0.919],
+    [0.53, 0.923],
+    [0.617, 0.891],
+    [0.534, 0.898],
+  ],
+  [
+    [0.578, 0.912],
+    [0.597, 0.919],
+    [0.644, 0.898],
+    [0.616, 0.895],
+  ],
+  [
+    [0.616, 0.821],
+    [0.562, 0.838],
+    [0.642, 0.859],
+    [0.589, 0.863],
+  ],
+  [
+    [0.583, 0.817],
+    [0.559, 0.835],
+    [0.614, 0.859],
+    [0.555, 0.859],
+  ],
+];
 
 const nameOf = (seats, pl) => {
   const humans = seats.filter(s => s === 'human').length;
@@ -440,15 +630,34 @@ function Match({ progress, setProgress, onMenu }) {
   );
   const [anim, setAnim] = useState(null); // { pl, t, path, i, res } while a token walks
   const [rolling, setRolling] = useState(null); // dice face shown while rolling
-  const [lastRolls, setLastRolls] = useState([null, null, null, null]); // each player's last roll
-  const [showSettings, setShowSettings] = useState(false);
+  // Each player's last roll. A saved game still shows the roll waiting to be used.
+  const [lastRolls, setLastRolls] = useState(() =>
+    [0, 1, 2, 3].map(k => (game.rolled && game.turn === k ? game.dice : null)),
+  );
   const [showEnd, setShowEnd] = useState(false);
+  const [held, setHeld] = useState(null); // whose roll had no move, shown briefly
+  const [asking, setAsking] = useState(false); // "Quit or resume?" is showing
   const pl = game.turn;
   const isCpu = game.seats[pl] === 'cpu';
-  const busy = !!anim || rolling !== null || game.winner !== null;
-  // Bounces the arrow by the player whose turn it is, and their dice.
+  // Nothing new happens while the player is being asked about quitting.
+  const busy =
+    !!anim ||
+    asking ||
+    rolling !== null ||
+    held !== null ||
+    game.winner !== null;
+  // The card stays on a player for a moment so their roll can be seen.
+  const shown = held ?? pl;
+  useEffect(() => {
+    if (held === null) return;
+    const id = setTimeout(() => setHeld(null), 900);
+    return () => clearTimeout(id);
+  }, [held]);
+  // The card with the die pulses while it waits to be tapped.
+  const canRoll = !busy && !game.rolled && !isCpu;
   const nudge = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    if (!canRoll) return;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(nudge, {
@@ -464,8 +673,11 @@ function Match({ progress, setProgress, onMenu }) {
       ]),
     );
     loop.start();
-    return () => loop.stop();
-  }, [nudge]);
+    return () => {
+      loop.stop();
+      nudge.setValue(0);
+    };
+  }, [canRoll, nudge]);
 
   const setGame = g => {
     setGameState(g);
@@ -475,22 +687,46 @@ function Match({ progress, setProgress, onMenu }) {
     }));
   };
 
+  // Back asks first; once the game is won there is nothing to lose.
+  const leave = () => {
+    if (game.winner !== null) onMenu();
+    else setAsking(true);
+  };
+  const quit = () => {
+    setProgress(p => ({ ...p, ludo: { ...p.ludo, game: null } }));
+    onMenu();
+  };
+  const onBack = useRef(leave);
+  onBack.current = asking ? () => setAsking(false) : leave;
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      onBack.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
+
+  // A roll still tumbling when the player quits must not save the game again.
+  const tumble = useRef(null);
+  useEffect(() => () => clearInterval(tumble.current), []);
+
   // Rolls with a short tumble of faces first.
   const doRoll = () => {
     if (busy || game.rolled) return;
-    feedback.pour();
+    feedback.dice();
     let n = 0;
     setRolling(1 + Math.floor(Math.random() * 6));
-    const timer = setInterval(() => {
+    tumble.current = setInterval(() => {
       n++;
       setRolling(1 + Math.floor(Math.random() * 6));
       if (n >= 6) {
-        clearInterval(timer);
+        clearInterval(tumble.current);
         const v = 1 + Math.floor(Math.random() * 6);
         setRolling(null);
         setLastRolls(r => r.map((x, k) => (k === pl ? v : x)));
         const g = roll(game, v);
         setGame(g);
+        if (g.passed) setHeld(pl);
       }
     }, 70);
   };
@@ -499,6 +735,7 @@ function Match({ progress, setProgress, onMenu }) {
     if (anim || !game.rolled) return;
     const res = move(game, t);
     if (!res) return;
+    feedback.hop(); // the first step; the rest sound as the child walks
     setAnim({ pl, t, path: res.path, i: 0, res });
   };
 
@@ -508,8 +745,8 @@ function Match({ progress, setProgress, onMenu }) {
     if (anim.i < anim.path.length - 1) {
       const id = setTimeout(() => {
         setAnim(a => ({ ...a, i: a.i + 1 }));
-        feedback.pour();
-      }, 140);
+        feedback.hop();
+      }, 220);
       return () => clearTimeout(id);
     }
     const id = setTimeout(() => {
@@ -531,7 +768,9 @@ function Match({ progress, setProgress, onMenu }) {
           },
         }));
         setShowEnd(true);
-      } else if (res.captured.length || res.home) {
+      } else if (res.captured.length) {
+        feedback.caught();
+      } else if (res.home) {
         feedback.bottleDone();
       }
     }, 160);
@@ -542,7 +781,7 @@ function Match({ progress, setProgress, onMenu }) {
   // The computer rolls and moves by itself; a player with only one choice
   // moves by itself too.
   useEffect(() => {
-    if (busy || showSettings) return;
+    if (busy) return;
     if (!game.rolled) {
       if (!isCpu) return;
       const id = setTimeout(doRoll, 650);
@@ -560,12 +799,12 @@ function Match({ progress, setProgress, onMenu }) {
       return () => clearTimeout(id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, busy, showSettings]);
+  }, [game, busy]);
 
   const size = Math.min(
-    width - 30,
-    440,
-    height - insets.top - insets.bottom - 300,
+    width - 20,
+    480,
+    height - insets.top - insets.bottom - 290,
   );
   const sq = size / 15;
   const movable =
@@ -574,7 +813,7 @@ function Match({ progress, setProgress, onMenu }) {
   // Where every token is drawn; tokens sharing a square get smaller and spread out.
   const placed = [];
   game.tokens.forEach((row, p) => {
-    if (!game.seats[p]) return;
+    // Colors that aren't playing keep their children in their corner too.
     row.forEach((pos, t) => {
       const at =
         anim && anim.pl === p && anim.t === t ? anim.path[anim.i] : pos;
@@ -588,92 +827,51 @@ function Match({ progress, setProgress, onMenu }) {
     (groups[k] = groups[k] || []).push(tk);
   });
 
-  // A player's corner panel: name, tokens home and their dice. The dice of
-  // the player whose turn it is can be tapped to roll.
-  // A player's card at their corner: name, face, dice and tokens home.
-  const panel = p => {
-    const right = p === 1 || p === 2;
+  // A playing color's card: its face and last roll. The one whose turn it is
+  // has a white edge, and is tapped to roll.
+  const card = p => {
     if (!game.seats[p]) return <View style={styles.cardEmpty} />;
-    const now = p === pl && game.winner === null;
-    const canRoll = now && !busy && !game.rolled && !isCpu;
-    const value = now && rolling !== null ? rolling : lastRolls[p];
-    const cpu = game.seats[p] === 'cpu';
-    const face = (
-      <View
-        key="face"
-        style={[styles.avatar, { backgroundColor: COLORS[p].light }]}
-      >
-        <Text style={styles.avatarText}>{cpu ? '🤖' : '😀'}</Text>
-      </View>
-    );
-    const dice = (
-      <Animated.View
-        key="dice"
-        style={[
-          styles.diceBox,
-          now && { borderColor: '#ffffff' },
-          now &&
-            rolling !== null && {
-              transform: [
-                { rotate: `${(rolling * 67) % 360}deg` },
-                { scale: 1.12 },
-              ],
-            },
-          canRoll && {
-            transform: [
-              {
-                scale: nudge.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [1, 1.08],
-                }),
-              },
-            ],
-          },
-        ]}
-      >
-        <Dice value={value} size={36} />
-      </Animated.View>
-    );
+    const now = p === shown && game.winner === null;
+    const tap = now && canRoll;
     return (
-      <View style={[styles.cardSlot, right && styles.cardSlotRight]}>
-        <Pressable
-          onPress={canRoll ? doRoll : null}
-          disabled={!canRoll}
-          accessibilityRole="button"
-          accessibilityLabel={now ? 'Roll the dice' : `${COLORS[p].name} dice`}
+      <Pressable
+        onPress={tap ? doRoll : null}
+        disabled={!tap}
+        accessibilityRole="button"
+        accessibilityLabel={now ? 'Roll the dice' : `${COLORS[p].name} dice`}
+        accessibilityState={{ disabled: !tap }}
+        hitSlop={12}
+      >
+        <Animated.View
           style={[
-            styles.card,
+            styles.turnCard,
             {
-              backgroundColor: COLORS[p].color,
-              borderColor: now ? '#ffffff' : COLORS[p].light,
-              opacity: now || game.winner !== null ? 1 : 0.72,
+              backgroundColor: PAINT[p],
+              borderColor: now ? '#ffffff' : FLOOR[p],
+            },
+            tap && {
+              transform: [
+                {
+                  scale: nudge.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.1],
+                  }),
+                },
+              ],
             },
           ]}
         >
-          <View style={styles.cardBody}>
-            {right ? [dice, face] : [face, dice]}
+          <View style={[styles.face, { backgroundColor: FLOOR[p] }]}>
+            <Image source={KIDS[p][0]} style={styles.faceArt} />
           </View>
-        </Pressable>
-        {now && (
-          <AnimatedText
-            style={[
-              styles.turnArrow,
-              {
-                transform: [
-                  {
-                    translateX: nudge.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: right ? [0, -6] : [0, 6],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            {right ? '▶' : '◀'}
-          </AnimatedText>
-        )}
-      </View>
+          <View style={styles.smallDice}>
+            <Dice
+              value={now && rolling !== null ? rolling : lastRolls[p]}
+              size={38}
+            />
+          </View>
+        </Animated.View>
+      </Pressable>
     );
   };
 
@@ -691,71 +889,59 @@ function Match({ progress, setProgress, onMenu }) {
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
       <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={onMenu}
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Board Race
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            First to get 4 tokens home wins
-          </Text>
-        </View>
-        <View style={shared.headerButtons}>
-          <Button
-            icon="settings"
-            accessibilityLabel="Settings"
-            theme={theme}
-            onPress={() => setShowSettings(true)}
-            small
-          />
-        </View>
+        <Pressable
+          onPress={leave}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          hitSlop={8}
+          style={styles.back}
+        >
+          <AppIcon name="back" size={22} color="#3a1a9e" />
+        </Pressable>
+        <CoinPill coins={progress.coins} theme={theme} />
       </View>
 
-      {/* Each player's dice sits at their corner: red and green above the
-          board, blue and yellow below. The play area is centered in the
-          space under the header. */}
       <View style={styles.playArea}>
-        <View style={[styles.panelRow, { width: size + 12 }]}>
-          {panel(0)}
-          {panel(1)}
+        {/* red and green sit above their corners, blue and yellow below */}
+        <View style={[styles.cardRow, { width: size + 12 }]}>
+          {card(0)}
+          {card(1)}
         </View>
 
         <View style={styles.frame}>
-          <View style={[styles.board, { width: size, height: size }]}>
-            <BoardArt size={size} active={game.winner === null ? pl : null} />
+          <View style={{ width: size, height: size }}>
+            <View style={styles.board}>
+              <BoardArt size={size} active={game.winner === null ? pl : null} />
+            </View>
             {placed.map(tk => {
               const group = groups[`${tk.x},${tk.y}`];
               const many = group && group.length > 1;
               const k = many ? group.indexOf(tk) : 0;
               const shift = many
                 ? [
-                    [-0.18, -0.18],
-                    [0.18, -0.18],
-                    [-0.18, 0.18],
-                    [0.18, 0.18],
+                    [-0.22, -0.18],
+                    [0.22, -0.18],
+                    [-0.22, 0.2],
+                    [0.22, 0.2],
                   ][k % 4]
                 : [0, 0];
               const home = tk.pos >= HOME;
-              const d = sq * (home ? 0.5 : many ? 0.62 : 0.9);
+              const yard = tk.pos < 0;
+              const tall = home ? 0.95 : yard ? 1.9 : many ? 1.25 : 1.65;
+              const feet = home ? 0.3 : yard ? 0.62 : 0.34;
               const can = tk.p === pl && movable.includes(tk.t);
               return (
                 <Token
                   key={`${tk.p}-${tk.t}`}
                   x={(tk.x + shift[0]) * sq}
-                  y={(tk.y + shift[1]) * sq}
-                  d={d}
-                  color={COLORS[tk.p].color}
+                  y={(tk.y + shift[1] + feet) * sq}
+                  h={sq * tall}
+                  art={KIDS[tk.p][tk.t]}
+                  feetAt={FEET[tk.p][tk.t]}
+                  run={RUN[tk.p][tk.t]}
+                  walking={!!anim && anim.pl === tk.p && anim.t === tk.t}
                   glow={can}
+                  front={can || (anim && anim.pl === tk.p && anim.t === tk.t)}
                   onPress={can ? () => doMove(tk.t) : null}
                   label={`${COLORS[tk.p].name} token ${tk.t + 1}`}
                 />
@@ -764,20 +950,28 @@ function Match({ progress, setProgress, onMenu }) {
           </View>
         </View>
 
-        <View style={[styles.panelRow, { width: size + 12 }]}>
-          {panel(3)}
-          {panel(2)}
+        <View style={[styles.cardRow, { width: size + 12 }]}>
+          {card(3)}
+          {card(2)}
         </View>
       </View>
 
+      {asking && game.winner === null && (
+        <QuitPopup
+          theme={theme}
+          onQuit={quit}
+          onResume={() => setAsking(false)}
+        />
+      )}
+
       {showEnd && game.winner !== null && (
-        <View style={shared.overlay}>
+        <Popup>
           <Confetti
             width={width}
             height={height}
             colors={[COLORS[game.winner].color, '#ffd84d', '#ffffff']}
           />
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             <Text
               style={[shared.winTitle, { color: COLORS[game.winner].color }]}
             >
@@ -796,7 +990,7 @@ function Match({ progress, setProgress, onMenu }) {
                 onPress={onMenu}
                 accessibilityRole="button"
                 accessibilityLabel="Menu"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Menu
@@ -809,7 +1003,7 @@ function Match({ progress, setProgress, onMenu }) {
                 }}
                 accessibilityRole="button"
                 accessibilityLabel="Play again"
-                style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                style={[shared.button, shared.popPrimary]}
               >
                 <Text style={[shared.buttonText, styles.darkText]}>
                   Play again
@@ -817,40 +1011,65 @@ function Match({ progress, setProgress, onMenu }) {
               </Pressable>
             </View>
           </View>
-        </View>
-      )}
-
-      {showSettings && (
-        <SettingsPanel
-          progress={progress}
-          onChange={change => setProgress(p => ({ ...p, ...change }))}
-          onClose={() => setShowSettings(false)}
-        />
+        </Popup>
       )}
     </View>
   );
 }
 
-const SEAT_KINDS = [
-  ['human', 'Player'],
-  ['cpu', 'Computer'],
-  [null, 'Off'],
-];
-
 // The menu: who plays each color, and Start.
+// Who sits where for each of the buttons above the colors.
+const PRESETS = [
+  { label: '2 Players', icon: 'person', seats: ['human', null, 'human', null] },
+  {
+    label: '3 Players',
+    icon: 'players',
+    seats: ['human', 'human', 'human', null],
+  },
+  {
+    label: '4 Players',
+    icon: 'players',
+    seats: ['human', 'human', 'human', 'human'],
+  },
+  { label: 'Computer', icon: 'computer', seats: ['human', null, 'cpu', null] },
+];
+// Tapping a color steps through these.
+const NEXT_KIND = { off: 'human', human: 'cpu', cpu: null };
+const KIND_NAMES = { off: 'Off', human: 'Person', cpu: 'Computer' };
+const LOOKS = {
+  red: { art: require('../art/pawnRed.png'), bg: '#f02c45', ink: '#ffffff' },
+  green: {
+    art: require('../art/pawnGreen.png'),
+    bg: '#a6f2b4',
+    ink: '#0d3b1e',
+  },
+  yellow: {
+    art: require('../art/pawnYellow.png'),
+    bg: '#ffe071',
+    ink: '#4a2600',
+  },
+  blue: {
+    art: require('../art/pawnBlue.png'),
+    bg: '#b5dcff',
+    ink: '#0a2050',
+  },
+};
+const TITLE = require('../art/ludoTitle.png');
+const START_ART = require('../art/startGame.png');
+
 function Menu({ progress, setProgress, onHome, onPlay }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const theme = THEMES[progress.themeKey];
   const [showSettings, setShowSettings] = useState(false);
-  const { seats, game, played, won } = progress.ludo;
+  const { seats } = progress.ludo;
   const active = seats.filter(Boolean).length;
+  const vsCpu = seats.includes('cpu');
+  const column = Math.min(width, 480);
+  const titleWidth = Math.min(column * 0.82, height * 0.4);
 
-  const setSeat = (p, kind) => {
-    const next = seats.slice();
-    next[p] = kind;
+  const setSeats = next =>
     setProgress(pr => ({ ...pr, ludo: { ...pr.ludo, seats: next } }));
-  };
   const start = () => {
     setProgress(pr => ({ ...pr, ludo: { ...pr.ludo, game: null } }));
     onPlay();
@@ -870,25 +1089,15 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
       />
       <Background themeKey={progress.themeKey} width={width} height={height} />
       <View style={shared.header}>
-        <View style={shared.headerLeft}>
-          <Pressable
-            onPress={onHome}
-            accessibilityRole="button"
-            accessibilityLabel="Home"
-            hitSlop={8}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[shared.title, { color: theme.text }]}
-            >
-              ‹ Board Race
-            </Text>
-          </Pressable>
-          <Text style={[shared.sub, { color: theme.muted }]}>
-            Roll the dice, race your tokens home
-          </Text>
-        </View>
+        <Pressable
+          onPress={onHome}
+          accessibilityRole="button"
+          accessibilityLabel="Home"
+          hitSlop={8}
+          style={styles.back}
+        >
+          <AppIcon name="back" size={22} color="#3a1a9e" />
+        </Pressable>
         <View style={shared.headerButtons}>
           <CoinPill coins={progress.coins} theme={theme} />
           <Button
@@ -900,7 +1109,116 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
           />
         </View>
       </View>
-      <ScrollView style={styles.menuScroll}>
+      <ScrollView
+        style={styles.menuScroll}
+        contentContainerStyle={styles.menuContent}
+      >
+        <Image
+          source={TITLE}
+          style={{ width: titleWidth, height: (titleWidth * 728) / 1288 }}
+          accessibilityLabel="Ludo"
+        />
+        <View style={styles.selectPill}>
+          <Text style={styles.selectText}>Select Players</Text>
+        </View>
+
+        <View
+          style={[styles.panel, { backgroundColor: skin()?.card ?? NAVY.card }]}
+        >
+          <View style={styles.presets}>
+            {PRESETS.map(preset => {
+              const on =
+                preset.label === 'Computer'
+                  ? vsCpu
+                  : !vsCpu && preset.label === `${active} Players`;
+              const ink = on ? '#3a2000' : '#0a2050';
+              return (
+                <Pressable
+                  key={preset.label}
+                  onPress={() => setSeats(preset.seats)}
+                  accessibilityRole="button"
+                  accessibilityLabel={preset.label}
+                  accessibilityState={{ selected: on }}
+                  style={[styles.preset, on && styles.presetOn]}
+                >
+                  <AppIcon2 name={preset.icon} size={28} color={ink} />
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={[styles.presetText, { color: ink }]}
+                  >
+                    {preset.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={styles.colorGrid}>
+            {COLORS.map((c, p) => {
+              const kind = seats[p] ?? 'off';
+              const look = LOOKS[c.key];
+              return (
+                <Pressable
+                  key={c.key}
+                  onPress={() =>
+                    setSeats(
+                      seats.map((old, i) => (i === p ? NEXT_KIND[kind] : old)),
+                    )
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`${c.name}: ${KIND_NAMES[kind]}`}
+                  style={[styles.colorCard, { backgroundColor: look.bg }]}
+                >
+                  <Image source={look.art} style={styles.pawn} />
+                  <View style={styles.colorText}>
+                    <Text style={[styles.colorName, { color: look.ink }]}>
+                      {c.name}
+                    </Text>
+                    <Text style={[styles.colorKind, { color: look.ink }]}>
+                      {KIND_NAMES[kind]}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.mark,
+                      { borderColor: look.ink },
+                      kind === 'human' && styles.markPerson,
+                      kind === 'cpu' && styles.markCpu,
+                    ]}
+                  >
+                    {kind === 'human' && <Text style={styles.markTick}>✓</Text>}
+                    {kind === 'cpu' && (
+                      <AppIcon2 name="computer" size={15} color="#ffffff" />
+                    )}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {active < 2 && (
+          <Text style={[styles.note, styles.warning]}>
+            Choose at least 2 players
+          </Text>
+        )}
+
+        <Pressable
+          onPress={start}
+          disabled={active < 2}
+          accessibilityRole="button"
+          accessibilityLabel="Start new game"
+          accessibilityState={{ disabled: active < 2 }}
+          style={({ pressed }) => [
+            styles.startArtBox,
+            pressed && styles.startPressed,
+            active < 2 && styles.startOff,
+          ]}
+        >
+          <Image source={START_ART} style={styles.startArt} />
+        </Pressable>
+
         <HowToPlay
           gameKey="ludo"
           title="Board Race"
@@ -908,81 +1226,6 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
           progress={progress}
           setProgress={setProgress}
         />
-
-        {game && (
-          <Pressable
-            onPress={onPlay}
-            accessibilityRole="button"
-            accessibilityLabel="Continue game"
-            style={[styles.bigButton, { backgroundColor: theme.colors[0] }]}
-          >
-            <Text style={[styles.bigText, styles.darkText]}>Continue game</Text>
-          </Pressable>
-        )}
-
-        <Text style={[styles.section, { color: theme.text }]}>Who plays?</Text>
-        {COLORS.map((c, p) => (
-          <View
-            key={c.key}
-            style={[styles.seatRow, { backgroundColor: theme.button }]}
-          >
-            <View
-              style={[
-                styles.playerDot,
-                styles.seatDot,
-                { backgroundColor: c.color },
-              ]}
-            />
-            <Text style={[styles.seatName, { color: theme.text }]}>
-              {c.name}
-            </Text>
-            <View style={styles.seatKinds}>
-              {SEAT_KINDS.map(([kind, label]) => {
-                const on = seats[p] === kind;
-                return (
-                  <Pressable
-                    key={label}
-                    onPress={() => setSeat(p, kind)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${c.name}: ${label}`}
-                    accessibilityState={{ selected: on }}
-                    style={[
-                      styles.kind,
-                      { backgroundColor: on ? c.color : 'rgba(0,0,0,0.25)' },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.kindText,
-                        { color: on ? '#1a1030' : theme.text },
-                      ]}
-                    >
-                      {label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-        ))}
-        <Text
-          style={[styles.note, { color: active < 2 ? '#ff8a8a' : theme.muted }]}
-        >
-          {active < 2
-            ? 'Choose at least 2 players'
-            : `${active} players · beat the computer for +${WIN_COINS} 🪙`}
-        </Text>
-        <View style={styles.startRow}>
-          <Button
-            label="Start new game"
-            theme={theme}
-            onPress={start}
-            disabled={active < 2}
-          />
-        </View>
-        <Text style={[styles.note, { color: theme.muted }]}>
-          Games played: {played} · Won against the computer: {won}
-        </Text>
       </ScrollView>
       {showSettings && (
         <SettingsPanel
@@ -996,7 +1239,8 @@ function Menu({ progress, setProgress, onHome, onPlay }) {
 }
 
 export default function Ludo({ progress, setProgress, onHome }) {
-  const [playing, setPlaying] = usePlaying();
+  // Not usePlaying: its Back leaves at once, and a match asks first.
+  const [playing, setPlaying] = useState(null);
   if (playing === null) {
     return (
       <Menu
@@ -1017,121 +1261,172 @@ export default function Ludo({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  playerDot: { width: 12, height: 12, borderRadius: 6 },
-  board: { borderRadius: 8, overflow: 'hidden' },
-  frame: {
-    padding: 6,
-    borderRadius: 16,
-    backgroundColor: '#ffffff',
-    elevation: 10,
-  },
-  tokenBox: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  glow: { position: 'absolute', backgroundColor: '#ffffff' },
-  playArea: {
-    flex: 1,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingBottom: 12,
-  },
-  panelRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginVertical: 0,
-  },
-  cardSlot: { width: '48%', flexDirection: 'row', alignItems: 'center' },
-  cardSlotRight: { flexDirection: 'row-reverse' },
-  cardEmpty: { width: '47%' },
-  card: {
-    borderRadius: 14,
-    borderWidth: 3,
-    overflow: 'hidden',
-    elevation: 4,
-  },
-  cardBody: {
-    flexDirection: 'row',
-    gap: 6,
-    padding: 6,
-  },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#ffffff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { fontSize: 28 },
-  diceBox: {
-    width: 48,
-    height: 48,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#f5c542',
-    backgroundColor: '#0f1838',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  turnArrow: {
-    marginHorizontal: 6,
-    fontSize: 24,
-    color: '#ffb020',
-    textShadowColor: '#000000',
-    textShadowRadius: 3,
-  },
-  pinSvg: { position: 'absolute', left: 0, top: 0 },
-  dice: {
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 4,
-    borderRightWidth: 2,
-    borderColor: '#cfc8dc',
-    elevation: 3,
-  },
-  diceQ: { textAlign: 'center', fontWeight: '900', color: '#9b93ad' },
-  pip: { position: 'absolute', backgroundColor: '#2a1f45' },
-  gold: { color: '#ffd84d' },
-  darkText: { color: '#1a1030' },
-  menuScroll: { width: '100%', maxWidth: 420, marginTop: 20 },
-  bigButton: {
-    marginHorizontal: 20,
-    marginBottom: 8,
-    borderRadius: 16,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  bigText: { fontSize: 18, fontWeight: '800' },
-  section: {
-    fontSize: 18,
-    fontWeight: '800',
-    marginTop: 12,
-    marginBottom: 10,
-    marginHorizontal: 20,
-  },
-  seatRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 20,
-    marginBottom: 8,
-    padding: 10,
-    borderRadius: 14,
-    gap: 8,
-  },
-  seatDot: { width: 18, height: 18, borderRadius: 9 },
-  seatName: { fontSize: 16, fontWeight: '800', width: 60 },
-  seatKinds: { flexDirection: 'row', gap: 6, marginLeft: 'auto' },
-  kind: { paddingVertical: 7, paddingHorizontal: 10, borderRadius: 10 },
-  kindText: { fontSize: 13, fontWeight: '800' },
-  note: {
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 6,
-    marginHorizontal: 20,
-  },
-  startRow: { alignItems: 'center', marginTop: 12, marginBottom: 8 },
-});
+const styles = skinned(
+  StyleSheet.create({
+    menuContent: { alignItems: 'center', paddingBottom: 24 },
+    back: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: '#ffffff',
+      borderWidth: 3,
+      borderColor: '#5a3ad8',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    selectPill: {
+      marginTop: 4,
+      marginBottom: 8,
+      paddingHorizontal: 34,
+      paddingVertical: 8,
+      borderRadius: 24,
+      borderWidth: 3,
+      borderColor: '#5fa8ff',
+      backgroundColor: '#0d2f8a',
+    },
+    selectText: { color: '#ffffff', fontSize: 20, fontWeight: '900' },
+    panel: {
+      width: '92%',
+      maxWidth: 440,
+      padding: 10,
+      gap: 10,
+      borderRadius: 22,
+      borderWidth: 3,
+      borderColor: '#5fa8ff',
+      elevation: 8,
+    },
+    presets: { flexDirection: 'row', gap: 6 },
+    preset: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 8,
+      paddingHorizontal: 2,
+      borderRadius: 14,
+      backgroundColor: '#e3f1ff',
+      borderBottomWidth: 4,
+      borderColor: '#9cc4f0',
+    },
+    presetOn: { backgroundColor: '#ffd23f', borderColor: '#d98a00' },
+    presetText: { fontSize: 12.5, fontWeight: '900' },
+    colorGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'space-between',
+      rowGap: 10,
+      padding: 8,
+      borderRadius: 18,
+      backgroundColor: 'rgba(255,255,255,0.3)',
+    },
+    colorCard: {
+      width: '48.5%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingVertical: 10,
+      paddingHorizontal: 6,
+      borderRadius: 16,
+      borderWidth: 3,
+      borderColor: 'rgba(255,255,255,0.8)',
+      elevation: 4,
+    },
+    pawn: { width: 49, height: 60 },
+    colorText: { flex: 1 },
+    colorName: { fontSize: 18, fontWeight: '900' },
+    colorKind: { fontSize: 11, fontWeight: '700', opacity: 0.8 },
+    mark: {
+      position: 'absolute',
+      top: 5,
+      right: 5,
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      borderWidth: 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    markPerson: { backgroundColor: '#22b84a', borderColor: '#ffffff' },
+    markCpu: { backgroundColor: '#2a2f6b', borderColor: '#ffffff' },
+    markTick: { color: '#ffffff', fontSize: 14, fontWeight: '900' },
+    startArtBox: {
+      width: '54%',
+      maxWidth: 250,
+      marginTop: 12,
+      marginBottom: 8,
+    },
+    startArt: { width: '100%', height: undefined, aspectRatio: 564 / 146 },
+    startPressed: { transform: [{ scale: 0.97 }] },
+    startOff: { opacity: 0.45 },
+    warning: { color: '#ffffff' },
+    cardRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      marginVertical: 8,
+    },
+    cardEmpty: { width: 106 },
+    turnCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      padding: 5,
+      borderRadius: 16,
+      borderWidth: 3,
+      borderColor: '#ffffff',
+      elevation: 5,
+    },
+    face: {
+      width: 46,
+      height: 46,
+      borderRadius: 11,
+      overflow: 'hidden',
+    },
+    faceArt: {
+      position: 'absolute',
+      width: 72,
+      height: 77,
+      left: -13,
+      top: -3,
+    },
+    smallDice: {
+      padding: 4,
+      borderRadius: 11,
+      backgroundColor: '#1683e2',
+    },
+    board: { borderRadius: 8, overflow: 'hidden' },
+    frame: {
+      padding: 6,
+      borderRadius: 16,
+      backgroundColor: '#ffffff',
+      elevation: 10,
+    },
+    tokenBox: {
+      position: 'absolute',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    playArea: {
+      flex: 1,
+      width: '100%',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingBottom: 12,
+    },
+    dice: {
+      backgroundColor: '#ffffff',
+      borderBottomWidth: 4,
+      borderRightWidth: 2,
+      borderColor: '#cfc8dc',
+      elevation: 3,
+    },
+    diceQ: { textAlign: 'center', fontWeight: '900', color: '#9b93ad' },
+    pip: { position: 'absolute', backgroundColor: '#2a1f45' },
+    gold: { color: '#ffd84d' },
+    darkText: { color: '#130a3a' },
+    menuScroll: { width: '100%', maxWidth: 420, marginTop: 20 },
+    note: {
+      fontSize: 13,
+      textAlign: 'center',
+      marginTop: 6,
+      marginHorizontal: 20,
+    },
+  }),
+);

@@ -2,7 +2,8 @@
 // No phone code here, so it can be tested with plain Node.
 import { CAPACITY } from './logic.js';
 import { START_COINS } from './coins.js';
-import { themeUnlocked, totalStars } from './themes.js';
+import { THEME_UNLOCKS, totalStars } from './themes.js';
+import { owns, validOwned } from './shop.js';
 import { validGame } from './blockfit/logic.js';
 import { validRound } from './tileslide/logic.js';
 import { validRound as validMergeRound } from './merge/logic.js';
@@ -76,8 +77,9 @@ function validBoard(board) {
 //   board: { level, tubes, history },  the level in progress, or null
 //   stars: { [levelNumber]: 1..3 },    best stars won per level
 //   unlocked,                          highest level the player may pick
-//   settings: { sound, vibration },    true = on
+//   settings: { sound, vibration, hints },  true = on
 //   coins,                             see coins.js
+//   owned: ['car:bolt', …],            extras bought with coins (shop.js)
 //   blockfit: {
 //     best, game,                      endless mode: best score; round in progress or null
 //     levels: { stars, unlocked },     level mode: best stars per level; highest open level
@@ -130,6 +132,7 @@ function validBoard(board) {
 //     streak, best, lastWonDate,       see daily.js
 //     board,                           today's puzzle in progress, or null
 //     stars,                           best stars on today's puzzle (0 = not won)
+//     solved,                          how many days' puzzles have been won
 //   }
 // }
 export function encodeProgress(progress) {
@@ -145,6 +148,7 @@ function decodeDaily(d) {
     lastWonDate: null,
     board: null,
     stars: 0,
+    solved: 0,
   };
   if (!d || typeof d !== 'object') return daily;
   if (typeof d.lastWonDate === 'string' && DATE_KEY.test(d.lastWonDate))
@@ -158,6 +162,7 @@ function decodeDaily(d) {
   )
     daily.board = d.board;
   if (isInt(d.stars, 0) && d.stars <= 3) daily.stars = d.stars;
+  if (isInt(d.solved, 0)) daily.solved = d.solved;
   return daily;
 }
 
@@ -240,13 +245,24 @@ export function decodeProgress(text) {
     data.levelNumber,
     ...Object.keys(stars).map(n => Number(n) + 1),
   );
-  // A theme the player hasn't unlocked (or that doesn't exist) falls back to Space.
-  const themeKey = themeUnlocked(data.themeKey, totalStars(stars))
-    ? data.themeKey
-    : 'space';
+  // Saves from before the shop keep the themes their stars had opened.
+  const owned = Array.isArray(data.owned)
+    ? validOwned(data.owned)
+    : validOwned(
+        Object.keys(THEME_UNLOCKS)
+          .filter(k => totalStars(stars) >= THEME_UNLOCKS[k])
+          .map(k => `theme:${k}`),
+      );
+  // A theme the player doesn't own (or that doesn't exist) falls back to Ocean.
+  const themeKey =
+    Object.prototype.hasOwnProperty.call(THEME_UNLOCKS, data.themeKey) &&
+    owns(owned, 'theme', data.themeKey)
+      ? data.themeKey
+      : 'ocean';
   const settings = {
     sound: data.settings?.sound !== false,
     vibration: data.settings?.vibration !== false,
+    hints: data.settings?.hints !== false,
   };
   // Saves from before coins existed start with the new-player amount.
   const coins = isInt(data.coins, 0) ? data.coins : START_COINS;
@@ -364,7 +380,13 @@ export function decodeProgress(text) {
     unlocked,
     settings,
     coins,
+    owned,
     daily: decodeDaily(data.daily),
+    playerName:
+      typeof data.playerName === 'string' ? data.playerName.slice(0, 14) : '',
+    claimed: Array.isArray(data.claimed)
+      ? data.claimed.filter(id => typeof id === 'string')
+      : [],
     blockfit,
     tileslide,
     merge,

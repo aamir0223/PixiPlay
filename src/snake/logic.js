@@ -1,7 +1,8 @@
 // Snake rules. No phone code here, so it can be tested with plain Node.
 //
 // The board is COLS × ROWS squares; (x, y) with x to the right and y down.
-// The snake moves one square every `tick` seconds. Eat apples to grow; eat
+// The snake moves one square every `tick` seconds, a little quicker after
+// each apple. Eat apples to grow; eat
 // enough to finish the level. The edges are open: go out one side and come
 // back in on the other. Hitting a wall, a ladybug or yourself costs a life;
 // the snake starts again at the bottom left. Stars = lives left.
@@ -132,6 +133,10 @@ export function levelSettings(n) {
     bugs: n < 8 ? 0 : n < 15 ? 1 : n < 25 ? 2 : 3, // ladybugs
   };
 }
+
+// Each apple makes the snake 3% quicker, up to 30% quicker than it started.
+export const tickFor = (n, eaten) =>
+  levelSettings(n).tick * (1 - Math.min(eaten * 0.03, 0.3));
 
 export function wallsFor(n) {
   const set = new Set();
@@ -327,7 +332,7 @@ export function step(world, dt, rand) {
     };
     return { world: w, events };
   }
-  const tick = levelSettings(w.level).tick;
+  let tick = tickFor(w.level, w.eaten);
   let clock = w.clock + dt;
   w = { ...w, clock };
   while (clock >= tick && !w.over && !w.wait) {
@@ -335,6 +340,7 @@ export function step(world, dt, rand) {
     const res = move({ ...w, clock }, rand);
     w = res.world;
     if (res.event) events.push(res.event);
+    tick = tickFor(w.level, w.eaten);
   }
   return { world: w, events };
 }

@@ -5,10 +5,14 @@
 import React from 'react';
 import Svg, {
   Circle,
+  Defs,
   Ellipse,
   G,
   Line,
+  LinearGradient,
   Path,
+  RadialGradient,
+  Stop,
   Rect,
   Text as SvgText,
 } from 'react-native-svg';
@@ -71,66 +75,235 @@ const FOOT =
 const LOW_FOOT =
   'M80 318 H99 V325 Q99 331 92 331 H73 Q68 331 69 327 Q71 321 80 321 Z';
 
+// ---- Shading --------------------------------------------------------------
+
+// Every flat fill in a piece becomes a soft gradient with a darker outline, so
+// clothes and hair look rounded. `used` collects the colors that need one.
+const HEX = /^#[0-9a-f]{6}$/i;
+function finish(node, used) {
+  if (Array.isArray(node))
+    return React.Children.map(node, n => finish(n, used));
+  if (!React.isValidElement(node)) return node;
+  // Sleeves and Pair are our own helpers: open them up to reach their shapes.
+  if (node.type === Sleeves || node.type === Pair)
+    return finish(node.type(node.props), used);
+  const { fill, stroke, children } = node.props;
+  const extra = {};
+  if (
+    typeof fill === 'string' &&
+    HEX.test(fill) &&
+    node.type !== SvgText &&
+    fill !== SKIN &&
+    node.type !== G
+  ) {
+    used.add(fill.toLowerCase());
+    extra.fill = `url(#c${fill.slice(1).toLowerCase()})`;
+    if (!stroke) {
+      extra.stroke = shade(fill, -0.45);
+      extra.strokeWidth = 0.8;
+      extra.strokeLinejoin = 'round';
+    }
+  }
+  return children === undefined
+    ? React.cloneElement(node, extra)
+    : React.cloneElement(node, extra, finish(children, used));
+}
+
+function silhouette(node) {
+  if (Array.isArray(node)) return React.Children.map(node, silhouette);
+  if (!React.isValidElement(node)) return node;
+  const { fill, stroke, children } = node.props;
+  const extra = {};
+  if (fill && fill !== 'none') extra.fill = '#2a1020';
+  if (stroke) extra.stroke = '#2a1020';
+  return children === undefined
+    ? React.cloneElement(node, extra)
+    : React.cloneElement(node, extra, silhouette(children));
+}
+
+const Shadow = ({ of }) =>
+  of ? (
+    <G opacity={0.2} transform="translate(2.5 4.5)">
+      {silhouette(of)}
+    </G>
+  ) : null;
+
+const Gradients = ({ colors }) => (
+  <Defs>
+    {[...colors].map(c => (
+      <LinearGradient key={c} id={`c${c.slice(1)}`} x1="0" y1="0" x2="1" y2="0">
+        <Stop offset="0" stopColor={shade(c, -0.12)} />
+        <Stop offset="0.3" stopColor={shade(c, 0.22)} />
+        <Stop offset="0.6" stopColor={c} />
+        <Stop offset="0.9" stopColor={shade(c, -0.3)} />
+        <Stop offset="1" stopColor={shade(c, -0.16)} />
+      </LinearGradient>
+    ))}
+  </Defs>
+);
+
 // ---- The body -------------------------------------------------------------
+
+const SKIN_LINE = '#d99a72';
+const skinStyle = {
+  fill: 'url(#skin)',
+  stroke: SKIN_LINE,
+  strokeWidth: 1.2,
+};
+
+const SkinDefs = () => (
+  <Defs>
+    <LinearGradient id="skin" x1="0" y1="0" x2="1" y2="0.3">
+      <Stop offset="0" stopColor="#efbb94" />
+      <Stop offset="0.3" stopColor="#ffe6d0" />
+      <Stop offset="0.6" stopColor={SKIN} />
+      <Stop offset="0.9" stopColor="#d9976f" />
+      <Stop offset="1" stopColor="#eeb48d" />
+    </LinearGradient>
+    <RadialGradient id="face" cx="0.38" cy="0.36" r="0.7">
+      <Stop offset="0" stopColor="#fff0e0" />
+      <Stop offset="0.5" stopColor="#fbd5b6" />
+      <Stop offset="0.82" stopColor="#eeb28a" />
+      <Stop offset="1" stopColor="#d6946c" />
+    </RadialGradient>
+    <RadialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
+      <Stop offset="0" stopColor="#3a1a10" stopOpacity="0.45" />
+      <Stop offset="0.6" stopColor="#3a1a10" stopOpacity="0.25" />
+      <Stop offset="1" stopColor="#3a1a10" stopOpacity="0" />
+    </RadialGradient>
+    <RadialGradient id="light" cx="0.5" cy="0.5" r="0.5">
+      <Stop offset="0" stopColor="#ffffff" stopOpacity="0.4" />
+      <Stop offset="1" stopColor="#ffffff" stopOpacity="0" />
+    </RadialGradient>
+    <RadialGradient id="blush" cx="0.5" cy="0.5" r="0.5">
+      <Stop offset="0" stopColor="#ff6f8d" stopOpacity="0.6" />
+      <Stop offset="1" stopColor="#ff6f8d" stopOpacity="0" />
+    </RadialGradient>
+    <LinearGradient id="iris" x1="0" y1="0" x2="0" y2="1">
+      <Stop offset="0" stopColor="#2a1610" />
+      <Stop offset="0.55" stopColor="#6b3b22" />
+      <Stop offset="1" stopColor="#c9874a" />
+    </LinearGradient>
+  </Defs>
+);
+
+const Arm = () => (
+  <G>
+    <Path
+      d="M60 136 Q70 132 71 142 L69 178 L66 210 Q62 214 59 209 L57 178 L57 144 Q57 138 60 136 Z"
+      {...skinStyle}
+    />
+    <Path
+      d="M57 208 Q56 222 62 224 Q68 225 69 217 L73 215 Q74 209 68 209 L66 205 Z"
+      {...skinStyle}
+    />
+  </G>
+);
 
 export function Body() {
   return (
     <G>
-      <Rect x={81} y={198} width={17} height={122} rx={8} fill={SKIN} />
-      <Rect x={102} y={198} width={17} height={122} rx={8} fill={SKIN} />
-      <Path d={FOOT} fill={SKIN} />
-      <Path d={FOOT} fill={SKIN} transform={mirror} />
-      <Rect
-        x={58}
-        y={134}
-        width={13}
-        height={80}
-        rx={6.5}
-        fill={SKIN}
-        transform={ARM_L}
-      />
-      <Rect
-        x={129}
-        y={134}
-        width={13}
-        height={80}
-        rx={6.5}
-        fill={SKIN}
-        transform={ARM_R}
-      />
-      <Circle cx={50} cy={216} r={8} fill={SKIN} />
-      <Circle cx={150} cy={216} r={8} fill={SKIN} />
-      <Path d={TORSO} fill={SKIN} />
-      <Rect x={92} y={110} width={16} height={24} fill={SKIN_DARK} />
+      <Pair>
+        <Path
+          d="M81 196 H99 L97 254 Q99 268 96 290 L95 322 H83 L82 290 Q79 270 82 252 Z"
+          {...skinStyle}
+        />
+        <Path d={FOOT} {...skinStyle} />
+      </Pair>
+      <G transform={ARM_L}>
+        <Arm />
+      </G>
+      <G transform="translate(200 0) scale(-1 1)">
+        <G transform={ARM_L}>
+          <Arm />
+        </G>
+      </G>
+      <Path d="M91 110 H109 L109 132 Q100 138 91 132 Z" {...skinStyle} />
+      <Path d="M91 116 Q100 130 109 116 Z" fill="#e3a47c" opacity={0.6} />
+      <Path d={TORSO} {...skinStyle} />
     </G>
   );
 }
 
-export function Head({ girl }) {
+const Eye = ({ x, girl, side, closed }) =>
+  closed ? (
+    <Path
+      d={`M${x - 9} 88 Q${x} 95 ${x + 9} 88`}
+      stroke={INK}
+      strokeWidth={2.8}
+      strokeLinecap="round"
+      fill="none"
+    />
+  ) : (
+    <G>
+      <Ellipse cx={x} cy={87} rx={9} ry={10.5} fill="#fff" />
+      <Ellipse cx={x} cy={88} rx={7.4} ry={9} fill="url(#iris)" />
+      <Ellipse cx={x} cy={88} rx={3.6} ry={4.6} fill="#160b08" />
+      <Circle cx={x + 2.8} cy={83.5} r={3} fill="#fff" />
+      <Circle cx={x - 2.8} cy={92.5} r={1.5} fill="#fff" opacity={0.85} />
+      <Path
+        d={`M${x - 10} 83 Q${x} 72 ${x + 10} 83`}
+        stroke={INK}
+        strokeWidth={2.8}
+        strokeLinecap="round"
+        fill="none"
+      />
+      {girl && (
+        <Path
+          d={`M${x + side * 9} 81 l${side * 5} -4 M${x + side * 10} 85 l${
+            side * 5
+          } -1`}
+          stroke={INK}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+      )}
+    </G>
+  );
+
+export function Head({ girl, blink }) {
   return (
     <G>
-      <Circle cx={55} cy={84} r={8} fill={SKIN_DARK} />
-      <Circle cx={145} cy={84} r={8} fill={SKIN_DARK} />
-      <Circle cx={100} cy={76} r={46} fill={SKIN} />
-      <Ellipse cx={82} cy={88} rx={6} ry={8} fill={INK} />
-      <Ellipse cx={118} cy={88} rx={6} ry={8} fill={INK} />
-      <Circle cx={84} cy={85} r={2.3} fill="#fff" />
-      <Circle cx={120} cy={85} r={2.3} fill="#fff" />
-      {girl && (
-        <G stroke={INK} strokeWidth={2} strokeLinecap="round">
-          <Line x1={76} y1={83} x2={72} y2={80} />
-          <Line x1={124} y1={83} x2={128} y2={80} />
-        </G>
-      )}
-      <Ellipse cx={72} cy={101} rx={7} ry={4} fill="#ff8fa0" opacity={0.45} />
-      <Ellipse cx={128} cy={101} rx={7} ry={4} fill="#ff8fa0" opacity={0.45} />
+      <Circle cx={55} cy={86} r={9} {...skinStyle} />
+      <Circle cx={145} cy={86} r={9} {...skinStyle} />
       <Path
-        d="M92 104 Q100 112 108 104"
-        stroke="#a0524d"
-        strokeWidth={3}
-        fill="none"
-        strokeLinecap="round"
+        d="M54 72 C54 42 74 29 100 29 C126 29 146 42 146 72 C146 103 126 124 100 124 C74 124 54 103 54 72 Z"
+        fill="url(#face)"
+        stroke={SKIN_LINE}
+        strokeWidth={1.2}
       />
+      <Path
+        d="M71 71 Q81 66 90 70 M110 70 Q119 66 129 71"
+        stroke="#7a4a32"
+        strokeWidth={2.4}
+        strokeLinecap="round"
+        fill="none"
+      />
+      <Ellipse cx={86} cy={62} rx={22} ry={13} fill="url(#light)" />
+      <Ellipse cx={99} cy={95} rx={4} ry={3} fill="url(#light)" />
+      <Eye x={81} side={-1} girl={girl} closed={blink} />
+      <Eye x={119} side={1} girl={girl} closed={blink} />
+      <Ellipse cx={69} cy={101} rx={11} ry={7} fill="url(#blush)" />
+      <Ellipse cx={131} cy={101} rx={11} ry={7} fill="url(#blush)" />
+      <Path
+        d="M98 97 Q100 100 103 98"
+        stroke="#d08f68"
+        strokeWidth={2}
+        strokeLinecap="round"
+        fill="none"
+      />
+      <Path
+        d="M90 104 Q100 108 110 104 Q108 115 100 115 Q92 115 90 104 Z"
+        fill="#8e3342"
+        stroke="#8e3342"
+        strokeWidth={1.5}
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M93 106 Q100 108.5 107 106 L106 108 Q100 110 94 108 Z"
+        fill="#fff"
+      />
+      <Ellipse cx={100} cy={112.5} rx={5} ry={2.4} fill="#ff8a94" />
     </G>
   );
 }
@@ -855,9 +1028,9 @@ export const PIECES = {
       <G>
         <Rect
           x={70}
-          y={78}
+          y={77}
           width={24}
-          height={16}
+          height={20}
           rx={6}
           fill="#1d1a26"
           stroke={c}
@@ -865,9 +1038,9 @@ export const PIECES = {
         />
         <Rect
           x={106}
-          y={78}
+          y={77}
           width={24}
-          height={16}
+          height={20}
           rx={6}
           fill="#1d1a26"
           stroke={c}
@@ -1233,9 +1406,22 @@ export const WARDROBE = {
   },
 };
 
+// Light caught by the hair, and a few strands.
+const HairShine = () => (
+  <G fill="none" strokeLinecap="round">
+    <Path
+      d="M70 48 Q84 34 104 34"
+      stroke="#fff"
+      strokeWidth={5}
+      opacity={0.35}
+    />
+    <Path d="M112 35 L118 37" stroke="#fff" strokeWidth={4} opacity={0.3} />
+  </G>
+);
+
 // The whole character in an outfit. outfit = { hair, top, bottom, shoes, extra },
 // each { id, color }. `size` is the picture's height in points.
-export function Character({ girl, outfit, size }) {
+export function Character({ girl, outfit, size, blink }) {
   const top = PIECES[outfit.top.id];
   const hair = HAIR[outfit.hair.id];
   const extra = PIECES[outfit.extra.id];
@@ -1252,18 +1438,39 @@ export function Character({ girl, outfit, size }) {
     'glasses',
   ].includes(outfit.extra.id);
   const behind = outfit.extra.id === 'backpack';
+  const used = new Set();
+  const extraArt = finish(extra.draw(outfit.extra.color), used);
+  const hairBack = finish(hair.back(outfit.hair.color), used);
+  const hairFront = finish(hair.front(outfit.hair.color), used);
+  const bottomArt =
+    !top.full &&
+    finish(PIECES[outfit.bottom.id].draw(outfit.bottom.color), used);
+  const shoeArt = finish(
+    PIECES[outfit.shoes.id].draw(outfit.shoes.color),
+    used,
+  );
+  const topArt = finish(top.draw(outfit.top.color), used);
   return (
     <Svg width={(size * 200) / 340} height={size} viewBox="0 -10 200 350">
-      {behind && extra.draw(outfit.extra.color)}
-      {hair.back(outfit.hair.color)}
+      <SkinDefs />
+      <Gradients colors={used} />
+      <Ellipse cx={104} cy={332} rx={70} ry={12} fill="url(#shadow)" />
+      {behind && extraArt}
+      {hairBack}
       <Body />
-      {!top.full && PIECES[outfit.bottom.id].draw(outfit.bottom.color)}
-      {PIECES[outfit.shoes.id].draw(outfit.shoes.color)}
-      {top.draw(outfit.top.color)}
-      {!onHead && !behind && extra.draw(outfit.extra.color)}
-      <Head girl={girl} />
-      {hair.front(outfit.hair.color)}
-      {onHead && extra.draw(outfit.extra.color)}
+      <Shadow of={bottomArt} />
+      {bottomArt}
+      {shoeArt}
+      <Shadow of={topArt} />
+      {topArt}
+      {!onHead && !behind && extraArt}
+      {/* The head's shadow on the chest. */}
+      <Ellipse cx={102} cy={132} rx={32} ry={14} fill="url(#shadow)" />
+      <Head girl={girl} blink={blink} />
+      <Shadow of={hairFront} />
+      {hairFront}
+      <HairShine />
+      {onHead && extraArt}
     </Svg>
   );
 }
@@ -1280,17 +1487,21 @@ const THUMB_BOX = {
 // A small picture of one piece (or hair style) on its own.
 export function Thumb({ tab, id, color, size }) {
   const box = THUMB_BOX[tab];
+  const used = new Set();
+  const art =
+    tab === 'hair' ? (
+      <G>
+        {finish(HAIR[id].back(color), used)}
+        <Circle cx={100} cy={76} r={46} fill={SKIN} />
+        {finish(HAIR[id].front(color), used)}
+      </G>
+    ) : (
+      finish(PIECES[id].draw(color), used)
+    );
   return (
     <Svg width={size} height={size} viewBox={box}>
-      {tab === 'hair' ? (
-        <G>
-          {HAIR[id].back(color)}
-          <Circle cx={100} cy={76} r={46} fill={SKIN} />
-          {HAIR[id].front(color)}
-        </G>
-      ) : (
-        PIECES[id].draw(color)
-      )}
+      <Gradients colors={used} />
+      {art}
     </Svg>
   );
 }

@@ -296,6 +296,7 @@ describe('screen', () => {
     await walk(root, 'R');
     await press(root, 'Make ghost');
     await press(root, 'Back');
+    await press(root, 'Quit');
     await press(root, 'Home');
     await openGame(root, 'Time Twin');
     await settle();

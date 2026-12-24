@@ -290,3 +290,71 @@ export function validGame(game) {
     typeof game.started === 'boolean'
   );
 }
+
+// Undo and Shuffle can each be used this many times in a round.
+export const TOOL_USES = 3;
+export const undosLeft = game => game.undos ?? TOOL_USES;
+export const shufflesLeft = game => game.shuffles ?? TOOL_USES;
+
+// The game as it was before this move, kept for Undo.
+export const remember = game =>
+  [
+    ...(game.past ?? []),
+    { grid: game.grid, pieces: game.pieces, score: game.score },
+  ].slice(-TOOL_USES);
+
+export const canUndo = game =>
+  undosLeft(game) > 0 &&
+  Array.isArray(game.past) &&
+  game.past.length > 0 &&
+  validGame({ ...game, ...game.past[game.past.length - 1] });
+
+// Takes back the last shape placed. The clock keeps its time.
+export function undo(game) {
+  if (!canUndo(game)) return game;
+  const { grid, pieces, score } = game.past[game.past.length - 1];
+  return {
+    ...game,
+    grid,
+    pieces,
+    score,
+    past: game.past.slice(0, -1),
+    undos: undosLeft(game) - 1,
+  };
+}
+
+// Swaps the shapes in the tray for three new ones.
+export function shuffle(game, rand = Math.random) {
+  if (shufflesLeft(game) <= 0) return game;
+  return {
+    ...game,
+    pieces: dealPieces(game.grid, rand),
+    past: [],
+    shuffles: shufflesLeft(game) - 1,
+  };
+}
+
+// A good move to suggest: the one that clears most lines, then the one that
+// touches most blocks and walls (which leaves the board tidy). null if stuck.
+export function bestMove(grid, pieces) {
+  let best = null;
+  pieces.forEach((piece, index) => {
+    if (!piece) return;
+    for (let row = 0; row < SIZE; row++)
+      for (let col = 0; col < SIZE; col++) {
+        if (!canPlace(grid, piece.shape, row, col)) continue;
+        let touching = 0;
+        for (const [r, c] of SHAPES[piece.shape])
+          for (const [y, x] of [
+            [row + r - 1, col + c],
+            [row + r + 1, col + c],
+            [row + r, col + c - 1],
+            [row + r, col + c + 1],
+          ])
+            if (grid[y]?.[x] !== -1) touching++;
+        const value = place(grid, piece, row, col).lines * 1000 + touching;
+        if (!best || value > best.value) best = { index, row, col, value };
+      }
+  });
+  return best && { index: best.index, row: best.row, col: best.col };
+}

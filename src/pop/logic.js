@@ -58,7 +58,7 @@ export function levelSettings(n) {
     ...kind,
     questions: n <= 5 ? 6 : n <= 20 ? 8 : 10,
     choices: n <= 3 ? 3 : 4,
-    speed: Math.min(0.12 + ((n - 1) % 5) * 0.012 + k * 0.003, 0.28), // screen widths per second
+    speed: Math.min(0.36 + ((n - 1) % 5) * 0.022 + k * 0.005, 0.65), // screen widths per second
   };
 }
 
@@ -124,7 +124,7 @@ function wave(world, rand) {
     id: world.nextId + i,
     value,
     x: lane * (i + 0.5),
-    y: world.H + r + rand() * 0.35,
+    y: world.H + rand() * 0.12, // already peeping in from below
     r,
     sway: rand() * Math.PI * 2,
     color: BALLOON_COLORS[(world.nextId + i) % BALLOON_COLORS.length],
@@ -242,6 +242,10 @@ export function tap(world, x, y) {
     event: 'wrong',
   };
 }
+
+// A level is passed by popping at least half of the right answers.
+export const passed = world =>
+  world.right * 2 >= levelSettings(world.level).questions;
 
 // Stars by mistakes (wrong pops and missed balloons together).
 export const starsFor = mistakes =>

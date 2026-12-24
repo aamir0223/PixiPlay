@@ -14,17 +14,20 @@ import { Text } from '../text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feedback } from '../feedback';
 import { HINT_COST, winReward } from '../coins';
-import { GameMenu, usePlaying } from '../GameMenu';
+import { GameMenu, usePlaying, useQuitAsk } from '../GameMenu';
 import {
+  HintButton,
   Background,
   Button,
   CoinPill,
   Confetti,
   PopStars,
-  SettingsPanel,
   THEMES,
   shared,
+  Popup,
+  QuitPopup,
 } from '../ui';
+import { SettingsPanel } from '../SettingsPage';
 import {
   cluesFor,
   fill,
@@ -36,6 +39,8 @@ import {
   newRound,
   starsFor,
 } from './logic';
+import { NAVY } from '../premium';
+import { skinned } from '../skin';
 
 // The board's outline, drawn outside the squares so they line up with the clues.
 const BORDER = 2;
@@ -70,9 +75,7 @@ function Picture({ sol, size, theme, cellSize }) {
 const SQ = 22;
 function ExampleSquare({ on, theme }) {
   return (
-    <View
-      style={[styles.exSquare, on && { backgroundColor: theme.colors[0] }]}
-    />
+    <View style={[styles.exSquare, on && { backgroundColor: NAVY.gold }]} />
   );
 }
 
@@ -171,6 +174,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
   const [message, setMessage] = useState('');
   const [showSettings, setShowSettings] = useState(false);
   const [result, setResult] = useState(null); // { stars, coins }
+  const { asking, ask, resume } = useQuitAsk(!!result, onMenu);
   const done = isDone(round.cells, sol);
 
   // Sizes: clues on the left and on top, then the squares.
@@ -341,7 +345,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       <View style={shared.header}>
         <View style={shared.headerLeft}>
           <Pressable
-            onPress={onMenu}
+            onPress={ask}
             accessibilityRole="button"
             accessibilityLabel="Back"
             hitSlop={8}
@@ -494,10 +498,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 >
                   {ch === '#' && (
                     <View
-                      style={[
-                        styles.filled,
-                        { backgroundColor: theme.colors[0] },
-                      ]}
+                      style={[styles.filled, { backgroundColor: NAVY.gold }]}
                     />
                   )}
                   {ch === 'x' && (
@@ -528,13 +529,13 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               accessibilityState={{ selected: markMode === m }}
               style={[
                 styles.modeItem,
-                markMode === m && { backgroundColor: theme.colors[0] },
+                markMode === m && { backgroundColor: NAVY.gold },
               ]}
             >
               <Text
                 style={[
                   styles.modeText,
-                  { color: markMode === m ? '#1a1030' : theme.text },
+                  { color: markMode === m ? '#130a3a' : theme.text },
                 ]}
               >
                 {m ? '✕ Mark' : '■ Fill'}
@@ -543,7 +544,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
           ))}
         </View>
         <View style={styles.buttons}>
-          <Button
+          <HintButton
             label={`Hint 🪙${HINT_COST}`}
             accessibilityLabel="Hint"
             theme={theme}
@@ -562,9 +563,9 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
       </View>
 
       {result && (
-        <View style={shared.overlay}>
+        <Popup>
           <Confetti width={width} height={height} colors={theme.colors} />
-          <View style={[shared.card, { backgroundColor: theme.button }]}>
+          <View style={[shared.card]}>
             <Text style={[shared.winTitle, { color: theme.text }]}>
               It's {name}!
             </Text>
@@ -590,7 +591,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={restart}
                 accessibilityRole="button"
                 accessibilityLabel="Replay"
-                style={[shared.button, { backgroundColor: theme.bgTop }]}
+                style={[shared.button, shared.popSecondary]}
               >
                 <Text style={[shared.buttonText, { color: theme.text }]}>
                   Replay
@@ -600,7 +601,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
                 onPress={() => onPlayLevel(level + 1)}
                 accessibilityRole="button"
                 accessibilityLabel="Next level"
-                style={[shared.button, { backgroundColor: theme.colors[0] }]}
+                style={[shared.button, shared.popPrimary]}
               >
                 <Text style={[shared.buttonText, styles.darkText]}>
                   Next level
@@ -608,7 +609,11 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
               </Pressable>
             </View>
           </View>
-        </View>
+        </Popup>
+      )}
+
+      {asking && (
+        <QuitPopup theme={theme} onQuit={onMenu} onResume={resume} saved />
       )}
 
       {showSettings && (
@@ -653,97 +658,99 @@ export default function Pixel({ progress, setProgress, onHome }) {
   );
 }
 
-const styles = StyleSheet.create({
-  mistakes: { fontSize: 18, fontWeight: '700', marginTop: 14 },
-  puzzle: { marginTop: 8 },
-  colClues: { flexDirection: 'row' },
-  colClue: {
-    marginHorizontal: 2,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    paddingBottom: 4,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-  },
-  row: { flexDirection: 'row' },
-  rowClues: { paddingRight: 0 },
-  rowClue: {
-    marginVertical: 2,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    paddingRight: 4,
-    borderTopLeftRadius: 8,
-    borderBottomLeftRadius: 8,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-  },
-  clueStripAlt: { backgroundColor: 'rgba(0,0,0,0.45)' },
-  clueDone: { opacity: 0.3 },
-  clueText: {
-    fontWeight: '800',
-    textAlign: 'center',
-    fontVariant: ['tabular-nums'],
-  },
-  grid: {
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    borderWidth: BORDER,
-    borderColor: 'rgba(255,255,255,0.55)',
-  },
-  square: {
-    position: 'absolute',
-    borderColor: 'rgba(255,255,255,0.35)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filled: {
-    position: 'absolute',
-    top: 1.5,
-    left: 1.5,
-    right: 1.5,
-    bottom: 1.5,
-    borderRadius: 3,
-  },
-  cross: { fontWeight: '700' },
-  picCell: { position: 'absolute' },
-  footer: {
-    marginTop: 'auto',
-    marginBottom: 20,
-    alignItems: 'center',
-    gap: 12,
-  },
-  modeSwitch: { flexDirection: 'row', borderRadius: 14, padding: 4 },
-  modeItem: { paddingVertical: 9, paddingHorizontal: 22, borderRadius: 11 },
-  modeText: { fontSize: 16, fontWeight: '800' },
-  buttons: { flexDirection: 'row', gap: 10 },
-  exSquare: {
-    width: SQ,
-    height: SQ,
-    margin: 1.5,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
-    backgroundColor: 'rgba(0,0,0,0.3)',
-  },
-  exLine: { flexDirection: 'row', alignItems: 'center', marginVertical: 2 },
-  exClue: {
-    width: 36,
-    textAlign: 'right',
-    marginRight: 8,
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  exRow: { flexDirection: 'row' },
-  exNote: { width: 80, marginLeft: 8, fontSize: 13 },
-  exRowPlain: { flexDirection: 'row', alignItems: 'flex-end' },
-  exClueCell: {
-    width: 36,
-    marginRight: 4,
-    textAlign: 'right',
-    alignSelf: 'center',
-  },
-  exColClue: { width: SQ + 3, alignItems: 'center', paddingBottom: 2 },
-  exClueSmall: { fontSize: 14, fontWeight: '800' },
-  gold: { color: '#ffd84d' },
-  darkText: { color: '#1a1030' },
-});
+const styles = skinned(
+  StyleSheet.create({
+    mistakes: { fontSize: 18, fontWeight: '700', marginTop: 14 },
+    puzzle: { marginTop: 8 },
+    colClues: { flexDirection: 'row' },
+    colClue: {
+      marginHorizontal: 2,
+      justifyContent: 'flex-end',
+      alignItems: 'center',
+      paddingBottom: 4,
+      borderTopLeftRadius: 8,
+      borderTopRightRadius: 8,
+      backgroundColor: 'rgba(0,0,0,0.3)',
+    },
+    row: { flexDirection: 'row' },
+    rowClues: { paddingRight: 0 },
+    rowClue: {
+      marginVertical: 2,
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      alignItems: 'center',
+      paddingRight: 4,
+      borderTopLeftRadius: 8,
+      borderBottomLeftRadius: 8,
+      backgroundColor: 'rgba(0,0,0,0.3)',
+    },
+    clueStripAlt: { backgroundColor: 'rgba(0,0,0,0.45)' },
+    clueDone: { opacity: 0.3 },
+    clueText: {
+      fontWeight: '800',
+      textAlign: 'center',
+      fontVariant: ['tabular-nums'],
+    },
+    grid: {
+      backgroundColor: 'rgba(0,0,0,0.5)',
+      borderWidth: BORDER,
+      borderColor: 'rgba(255,255,255,0.55)',
+    },
+    square: {
+      position: 'absolute',
+      borderColor: 'rgba(255,255,255,0.35)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    filled: {
+      position: 'absolute',
+      top: 1.5,
+      left: 1.5,
+      right: 1.5,
+      bottom: 1.5,
+      borderRadius: 3,
+    },
+    cross: { fontWeight: '700' },
+    picCell: { position: 'absolute' },
+    footer: {
+      marginTop: 'auto',
+      marginBottom: 20,
+      alignItems: 'center',
+      gap: 12,
+    },
+    modeSwitch: { flexDirection: 'row', borderRadius: 14, padding: 4 },
+    modeItem: { paddingVertical: 9, paddingHorizontal: 22, borderRadius: 11 },
+    modeText: { fontSize: 16, fontWeight: '800' },
+    buttons: { flexDirection: 'row', gap: 10 },
+    exSquare: {
+      width: SQ,
+      height: SQ,
+      margin: 1.5,
+      borderRadius: 4,
+      borderWidth: 1,
+      borderColor: 'rgba(255,255,255,0.35)',
+      backgroundColor: 'rgba(0,0,0,0.3)',
+    },
+    exLine: { flexDirection: 'row', alignItems: 'center', marginVertical: 2 },
+    exClue: {
+      width: 36,
+      textAlign: 'right',
+      marginRight: 8,
+      fontSize: 15,
+      fontWeight: '800',
+    },
+    exRow: { flexDirection: 'row' },
+    exNote: { width: 80, marginLeft: 8, fontSize: 13 },
+    exRowPlain: { flexDirection: 'row', alignItems: 'flex-end' },
+    exClueCell: {
+      width: 36,
+      marginRight: 4,
+      textAlign: 'right',
+      alignSelf: 'center',
+    },
+    exColClue: { width: SQ + 3, alignItems: 'center', paddingBottom: 2 },
+    exClueSmall: { fontSize: 14, fontWeight: '800' },
+    gold: { color: '#ffd84d' },
+    darkText: { color: '#130a3a' },
+  }),
+);

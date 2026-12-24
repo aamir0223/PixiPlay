@@ -91,11 +91,15 @@ test('the home screen lists both games and each one can be opened and left', asy
   await press(root, 'Level 1, 0 stars');
   expect(screenText(root)).toContain('Place a shape to start the clock');
   await press(root, 'Back');
+  await press(root, 'Quit');
   await press(root, 'Home');
   await press(root, 'Color Sort');
-  expect(screenText(root)).toContain('Level 3 · 4 colors');
+  await press(root, 'Level 3, 0 stars');
+  expect(screenText(root)).toContain('Level 3 · \n4 colors');
+  await press(root, 'Back');
+  await press(root, 'Quit');
   await press(root, 'Home');
-  expect(screenText(root)).toContain('Pick a game');
+  expect(root.root.findAll(n => n.props.accessibilityLabel === 'PixiPlay').length).toBeGreaterThan(0);
 });
 
 test('tap a shape, then a square, to place it; it is saved', async () => {
@@ -179,7 +183,6 @@ test('the Block Fit menu shows the levels, with later levels locked', async () =
   const tile = (label: string) => root.root.find(n => n.props.accessibilityLabel === label && n.props.onPress);
   expect(tile('Level 1, 0 stars').props.disabled).toBe(false);
   expect(tile('Level 2, locked').props.disabled).toBe(true);
-  expect(screenText(root)).toContain('Levels  ·  ★ 0');
   await press(root, 'Level 1, 0 stars');
   expect(screenText(root)).toContain('Level 1');
   expect(screenText(root)).toContain('★ 30  ★★ 60  ★★★ 90');
@@ -230,4 +233,24 @@ test('replaying a won level with fewer stars keeps the best stars', async () => 
   await wait(1300);
   expect(screenText(root)).toContain('🏆 You win!');
   expect((await saved()).blockfit.levels).toEqual({ stars: { 1: 3 }, unlocked: 2 });
+});
+
+test('Hint costs 10 coins, Undo takes a shape back and Shuffle uses one up', async () => {
+  await saveGame({ grid: emptyGrid(), pieces: [{ shape: 'h2', color: 1 }, { shape: 'dot', color: 6 }, null], score: 0, ...RUNNING });
+  const root = await renderApp('Block Fit', 'Level 1, 0 stars');
+  const { coins } = await saved();
+  await press(root, 'Hint');
+  await press(root, 'Hint'); // the same hint is still showing: no charge
+  expect((await saved()).coins).toBe(coins - 10);
+  await press(root, 'Shape 2');
+  await press(root, 'Square 4-4');
+  await press(root, 'Undo');
+  let g = (await saved()).blockfit.levelGame;
+  expect(g.grid).toEqual(emptyGrid());
+  expect(g.pieces[1]).toEqual({ shape: 'dot', color: 6 });
+  expect(g.undos).toBe(2);
+  await press(root, 'Shuffle');
+  g = (await saved()).blockfit.levelGame;
+  expect(g.shuffles).toBe(2);
+  expect(g.pieces.every((p: unknown) => p !== null)).toBe(true);
 });

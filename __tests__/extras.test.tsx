@@ -3,7 +3,6 @@ import ReactTestRenderer from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import App from '../App';
 import { openGame } from '../test-utils/openGame';
-import { makeLevel, pour, solve } from '../src/logic';
 import { encodeProgress } from '../src/progress';
 
 const KEY = 'colorsort.progress';
@@ -15,10 +14,12 @@ function screenText(root: Root) {
     if (typeof c === 'string' || typeof c === 'number') parts.push(String(c));
     else if (Array.isArray(c)) c.forEach(walk);
   };
-  root.root.findAll(n => (n.type as unknown) === 'Text').forEach(n => {
-    walk(n.props.children);
-    parts.push('\n');
-  });
+  root.root
+    .findAll(n => (n.type as unknown) === 'Text')
+    .forEach(n => {
+      walk(n.props.children);
+      parts.push('\n');
+    });
   return parts.join('');
 }
 
@@ -48,52 +49,75 @@ async function renderApp() {
 }
 
 const byLabel = (root: Root, label: string) =>
-  root.root.find(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
+  root.root.find(
+    n =>
+      n.props.accessibilityLabel === label &&
+      typeof n.props.onPress === 'function',
+  );
 
 async function press(root: Root, label: string) {
   await ReactTestRenderer.act(async () => byLabel(root, label).props.onPress());
   await settle();
 }
 
-const bottles = (root: Root) => root.root.findAll(n => n.props.hitSlop === 12 && typeof n.props.onPress === 'function');
-const saved = async () => JSON.parse((await AsyncStorage.getItem(KEY)) as string);
+const bottles = (root: Root) =>
+  root.root.findAll(
+    n => n.props.hitSlop === 12 && typeof n.props.onPress === 'function',
+  );
+const saved = async () =>
+  JSON.parse((await AsyncStorage.getItem(KEY)) as string);
 
 beforeEach(async () => {
   await AsyncStorage.clear();
 });
 
-test('new themes stay locked until the player has enough stars', async () => {
+test('themes are locked until they are bought with coins', async () => {
   const root = await renderApp();
   await press(root, 'Settings');
-  expect(byLabel(root, 'Forest, locked, needs 10 stars').props.disabled).toBe(true);
-  expect(byLabel(root, 'Candy, locked, needs 25 stars').props.disabled).toBe(true);
-  expect(screenText(root)).toContain(' 10 ★');
+  expect(byLabel(root, 'Forest, locked, costs 400 coins')).toBeTruthy();
+  // 50 coins are not enough: nothing is spent
+  await press(root, 'Forest, locked, costs 400 coins');
+  await press(root, 'Forest, locked, costs 400 coins');
+  expect(screenText(root)).toContain('You need 400');
+  expect((await saved()).coins).toBe(50);
+});
+
+test('a theme is bought on the second tap', async () => {
+  await AsyncStorage.setItem(
+    KEY,
+    encodeProgress({
+      levelNumber: 1,
+      stars: {},
+      unlocked: 1,
+      owned: [],
+      coins: 430,
+    }),
+  );
+  const root = await renderApp();
+  await press(root, 'Settings');
+  await press(root, 'Forest, locked, costs 400 coins');
+  expect((await saved()).coins).toBe(430);
+  await press(root, 'Forest, locked, costs 400 coins');
+  const after = await saved();
+  expect(after.coins).toBe(30);
+  expect(after.owned).toEqual(['theme:forest']);
+  expect(after.themeKey).toBe('forest');
 });
 
 test('with 10 stars Forest can be picked, and it is saved', async () => {
-  await AsyncStorage.setItem(KEY, encodeProgress({ levelNumber: 5, stars: { 1: 3, 2: 3, 3: 3, 4: 1 }, unlocked: 5 }));
+  await AsyncStorage.setItem(
+    KEY,
+    encodeProgress({
+      levelNumber: 5,
+      stars: { 1: 3, 2: 3, 3: 3, 4: 1 },
+      unlocked: 5,
+    }),
+  );
   const root = await renderApp();
   await press(root, 'Settings');
   await press(root, 'Forest');
   expect(byLabel(root, 'Forest').props.accessibilityState.selected).toBe(true);
   expect((await saved()).themeKey).toBe('forest');
-});
-
-test('the win that reaches 10 stars announces the new theme', async () => {
-  const level = makeLevel(4, '2026-01-01');
-  let tubes = level.tubes;
-  const history = [];
-  for (const [f, t] of solve(level.tubes)!) {
-    history.push(tubes);
-    tubes = pour(tubes, f, t);
-  }
-  // 7 stars before; a 3-star win makes 10.
-  await AsyncStorage.setItem(
-    KEY,
-    encodeProgress({ levelNumber: 4, board: { level, tubes, history }, stars: { 1: 3, 2: 3, 3: 1 }, unlocked: 4 }),
-  );
-  const root = await renderApp();
-  expect(screenText(root)).toContain('New theme unlocked: Forest!');
 });
 
 test('+Bottle adds one empty bottle for 30 coins, once, and Restart keeps it', async () => {
@@ -110,7 +134,9 @@ test('+Bottle adds one empty bottle for 30 coins, once, and Restart keeps it', a
 
   // A move into the new bottle, then Restart: the bottle stays, empty.
   await ReactTestRenderer.act(async () => bottles(root)[0].props.onPress());
-  await ReactTestRenderer.act(async () => bottles(root)[before].props.onPress());
+  await ReactTestRenderer.act(async () =>
+    bottles(root)[before].props.onPress(),
+  );
   await ReactTestRenderer.act(async () => {
     await new Promise<void>(r => setTimeout(r, 2000)); // let the pour animation finish
   });
@@ -123,7 +149,10 @@ test('+Bottle adds one empty bottle for 30 coins, once, and Restart keeps it', a
 });
 
 test('+Bottle without enough coins does nothing', async () => {
-  await AsyncStorage.setItem(KEY, encodeProgress({ levelNumber: 1, coins: 10 }));
+  await AsyncStorage.setItem(
+    KEY,
+    encodeProgress({ levelNumber: 1, coins: 10 }),
+  );
   const root = await renderApp();
   const before = bottles(root).length;
   await press(root, 'Add a bottle');

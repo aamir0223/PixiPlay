@@ -1,38 +1,30 @@
 // Parts shared by every game: themes, background, buttons, coins and settings.
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useContext } from 'react';
 import {
   Animated,
-  BackHandler,
   Easing,
+  Image,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { Text, AnimatedText } from './text';
 import { Icon } from './icons';
-import { LogoMark } from './brand';
-import { APP_VERSION } from './version';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, {
-  Circle,
-  Defs,
-  LinearGradient,
-  Rect,
-  Stop,
-} from 'react-native-svg';
-import { THEME_UNLOCKS, themeUnlocked, totalStars } from './themes';
+import { NAVY } from './premium';
+import { HintsContext } from './hints';
+import { BACKGROUNDS } from './backgrounds';
+import ThemeFx from './ThemeFx';
+import { SKINS, skinned } from './skin';
 
 export const THEMES = {
   space: {
     name: 'Space',
-    bgTop: '#0b0624',
-    bgBottom: '#2b1463',
-    text: '#f4efff',
-    muted: '#b9a9e8',
-    button: '#3a2380',
+    bgTop: '#0b0a2b',
+    bgBottom: '#1a0f4d',
+    text: '#f4f7ff',
+    muted: '#c3b9ee',
+    button: '#2a1a6e',
     glass: 'rgba(255,255,255,0.55)',
     colors: [
       '#ff4d8d',
@@ -64,7 +56,6 @@ export const THEMES = {
   },
   forest: {
     name: 'Forest',
-    decor: 'fireflies',
     bgTop: '#04190f',
     bgBottom: '#1b5236',
     text: '#effff4',
@@ -83,7 +74,6 @@ export const THEMES = {
   },
   candy: {
     name: 'Candy',
-    decor: 'sprinkles',
     bgTop: '#3b0d3a',
     bgBottom: '#a8327a',
     text: '#fff0fa',
@@ -102,7 +92,6 @@ export const THEMES = {
   },
   sunset: {
     name: 'Sunset',
-    decor: 'sun',
     bgTop: '#140a33',
     bgBottom: '#8a2f5c',
     text: '#fff4ec',
@@ -119,119 +108,154 @@ export const THEMES = {
       '#fdf6e3',
     ],
   },
+  winter: {
+    name: 'Winter',
+    bgTop: '#0b2f66',
+    bgBottom: '#3d6fc4',
+    text: '#ffffff',
+    muted: '#d5cfee',
+    button: '#0b2f66',
+    glass: 'rgba(255,255,255,0.58)',
+    colors: [
+      '#ff4d6d',
+      '#ffd23f',
+      '#2ee6a6',
+      '#5aa9ff',
+      '#c77dff',
+      '#ff9248',
+      '#f8f8f2',
+    ],
+  },
+  galaxy: {
+    name: 'Galaxy',
+    bgTop: '#12062f',
+    bgBottom: '#4a1a8c',
+    text: '#ffffff',
+    muted: '#d5cfee',
+    button: '#12062f',
+    glass: 'rgba(255,255,255,0.58)',
+    colors: [
+      '#ff4d6d',
+      '#ffd23f',
+      '#2ee6a6',
+      '#5aa9ff',
+      '#c77dff',
+      '#ff9248',
+      '#f8f8f2',
+    ],
+  },
+  neon: {
+    name: 'Neon City',
+    bgTop: '#0d0636',
+    bgBottom: '#2b1470',
+    text: '#ffffff',
+    muted: '#d5cfee',
+    button: '#0d0636',
+    glass: 'rgba(255,255,255,0.58)',
+    colors: [
+      '#ff4d6d',
+      '#ffd23f',
+      '#2ee6a6',
+      '#5aa9ff',
+      '#c77dff',
+      '#ff9248',
+      '#f8f8f2',
+    ],
+  },
+  desert: {
+    name: 'Desert',
+    bgTop: '#43173a',
+    bgBottom: '#a8552f',
+    text: '#ffffff',
+    muted: '#d5cfee',
+    button: '#43173a',
+    glass: 'rgba(255,255,255,0.58)',
+    colors: [
+      '#ff4d6d',
+      '#ffd23f',
+      '#2ee6a6',
+      '#5aa9ff',
+      '#c77dff',
+      '#ff9248',
+      '#f8f8f2',
+    ],
+  },
+  volcano: {
+    name: 'Volcano',
+    bgTop: '#1c0410',
+    bgBottom: '#7a1f16',
+    text: '#ffffff',
+    muted: '#d5cfee',
+    button: '#1c0410',
+    glass: 'rgba(255,255,255,0.58)',
+    colors: [
+      '#ff4d6d',
+      '#ffd23f',
+      '#2ee6a6',
+      '#5aa9ff',
+      '#c77dff',
+      '#ff9248',
+      '#f8f8f2',
+    ],
+  },
+  jungle: {
+    name: 'Jungle',
+    bgTop: '#03211c',
+    bgBottom: '#0f5a46',
+    text: '#ffffff',
+    muted: '#d5cfee',
+    button: '#03211c',
+    glass: 'rgba(255,255,255,0.58)',
+    colors: [
+      '#ff4d6d',
+      '#ffd23f',
+      '#2ee6a6',
+      '#5aa9ff',
+      '#c77dff',
+      '#ff9248',
+      '#f8f8f2',
+    ],
+  },
+  aurora: {
+    name: 'Aurora',
+    bgTop: '#06123f',
+    bgBottom: '#1d3f86',
+    text: '#ffffff',
+    muted: '#d5cfee',
+    button: '#06123f',
+    glass: 'rgba(255,255,255,0.58)',
+    colors: [
+      '#ff4d6d',
+      '#ffd23f',
+      '#2ee6a6',
+      '#5aa9ff',
+      '#c77dff',
+      '#ff9248',
+      '#f8f8f2',
+    ],
+  },
 };
-THEMES.space.decor = 'stars';
-THEMES.ocean.decor = 'bubbles';
+for (const [key, colors] of Object.entries(SKINS)) {
+  Object.assign(THEMES[key], {
+    bgTop: colors.nav,
+    bgBottom: colors.card,
+    text: colors.text,
+    muted: colors.soft,
+    button: colors.card,
+  });
+}
 
+// The theme's painting in its full colors, with a little movement on top.
 export function Background({ themeKey, width, height }) {
-  const theme = THEMES[themeKey];
-  // Fixed dot positions so stars/bubbles don't jump around on every render.
-  const decor = theme.decor;
-  const dots = useMemo(() => {
-    const look = {
-      stars: { seed: 7, count: 70, min: 0.6, spread: 1.6 },
-      bubbles: { seed: 99, count: 28, min: 3, spread: 10 },
-      fireflies: { seed: 31, count: 40, min: 1.2, spread: 2.4 },
-      sprinkles: { seed: 53, count: 34, min: 3, spread: 9 },
-      sun: { seed: 17, count: 45, min: 0.5, spread: 1.3 },
-    }[decor];
-    let s = look.seed;
-    const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    return Array.from({ length: look.count }, () => ({
-      x: r() * width,
-      // Sunset stars only in the dark top half of the sky.
-      y: r() * height * (decor === 'sun' ? 0.55 : 1),
-      size: look.min + r() * look.spread,
-      o: 0.3 + r() * 0.6,
-    }));
-  }, [decor, width, height]);
-  const SPRINKLES = ['#ffffff', '#7ae7ff', '#fff275', '#ff8fab'];
   return (
-    <Svg style={StyleSheet.absoluteFill} width={width} height={height}>
-      <Defs>
-        <LinearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={theme.bgTop} />
-          <Stop offset="1" stopColor={theme.bgBottom} />
-        </LinearGradient>
-      </Defs>
-      <Rect x={0} y={0} width={width} height={height} fill="url(#bg)" />
-      {decor === 'sun' && (
-        <>
-          <Circle
-            cx={width * 0.72}
-            cy={height * 0.78}
-            r={150}
-            fill="#ff9f43"
-            opacity={0.12}
-          />
-          <Circle
-            cx={width * 0.72}
-            cy={height * 0.78}
-            r={95}
-            fill="#ffd23f"
-            opacity={0.16}
-          />
-        </>
-      )}
-      {dots.map((d, i) => {
-        if (decor === 'bubbles') {
-          return (
-            <Circle
-              key={i}
-              cx={d.x}
-              cy={d.y}
-              r={d.size}
-              fill="none"
-              stroke="#ffffff"
-              strokeWidth={1.2}
-              opacity={d.o * 0.5}
-            />
-          );
-        }
-        if (decor === 'fireflies') {
-          return (
-            <React.Fragment key={i}>
-              <Circle
-                cx={d.x}
-                cy={d.y}
-                r={d.size * 3}
-                fill="#d9ff8a"
-                opacity={d.o * 0.12}
-              />
-              <Circle
-                cx={d.x}
-                cy={d.y}
-                r={d.size}
-                fill="#eaffb0"
-                opacity={d.o}
-              />
-            </React.Fragment>
-          );
-        }
-        if (decor === 'sprinkles') {
-          return (
-            <Circle
-              key={i}
-              cx={d.x}
-              cy={d.y}
-              r={d.size}
-              fill={SPRINKLES[i % SPRINKLES.length]}
-              opacity={d.o * 0.22}
-            />
-          );
-        }
-        return (
-          <Circle
-            key={i}
-            cx={d.x}
-            cy={d.y}
-            r={d.size}
-            fill="#ffffff"
-            opacity={d.o}
-          />
-        );
-      })}
-    </Svg>
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Image
+        source={BACKGROUNDS[themeKey]}
+        style={{ width, height }}
+        resizeMode="cover"
+      />
+      <ThemeFx themeKey={themeKey} width={width} height={height} />
+    </View>
   );
 }
 
@@ -252,19 +276,19 @@ export function Button({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || label}
       style={({ pressed }) => [
-        shared.button,
-        small && shared.buttonSmall,
-        compact && shared.buttonCompact,
+        // an icon button is its own shape, without the raised edge
+        !icon && shared.button,
+        !icon && small && shared.buttonSmall,
+        !icon && compact && shared.buttonCompact,
         icon && shared.iconButton,
-        {
-          backgroundColor: theme.button,
-          opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
-        },
+        { backgroundColor: theme.button, opacity: disabled ? 0.4 : 1 },
+        icon && { backgroundColor: NAVY.deep },
+        pressed && shared.pressed,
       ]}
     >
       {icon ? (
         <View style={shared.buttonIcon}>
-          <Icon name={icon} size={24} color={theme.text} />
+          <Icon name={icon} size={24} color={NAVY.gold} />
         </View>
       ) : (
         <Text
@@ -360,163 +384,9 @@ export function SettingRow({ label, value, onChange, theme }) {
         value={value}
         onValueChange={onChange}
         accessibilityLabel={label}
-        trackColor={{ false: 'rgba(255,255,255,0.2)', true: theme.colors[1] }}
+        trackColor={{ false: 'rgba(255,255,255,0.2)', true: NAVY.gold }}
         thumbColor="#ffffff"
       />
-    </View>
-  );
-}
-
-// The settings page, shown over the whole screen: sound, vibration and theme.
-// The back arrow (or the phone's back button) closes it.
-export function SettingsPanel({ progress, onChange, onClose }) {
-  const { width, height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const theme = THEMES[progress.themeKey];
-  const { sound, vibration } = progress.settings;
-  const stars = totalStars(progress.stars);
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
-      return true;
-    });
-    return () => sub.remove();
-  }, [onClose]);
-  const row = (icon, label, value, set) => (
-    <View style={shared.settingRow}>
-      <View style={[shared.settingIcon, { backgroundColor: theme.colors[0] }]}>
-        <Icon name={icon} size={20} color="#1a1030" />
-      </View>
-      <Text style={[shared.settingLabel, { color: theme.text }]}>{label}</Text>
-      <Switch
-        value={value}
-        onValueChange={set}
-        accessibilityLabel={label}
-        trackColor={{ false: 'rgba(255,255,255,0.2)', true: theme.colors[1] }}
-        thumbColor="#ffffff"
-      />
-    </View>
-  );
-  return (
-    <View
-      style={[
-        shared.page,
-        { paddingTop: insets.top, paddingBottom: insets.bottom },
-      ]}
-    >
-      <Background themeKey={progress.themeKey} width={width} height={height} />
-      <View style={shared.pageHeader}>
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close settings"
-          hitSlop={10}
-          style={[shared.pageBack, { backgroundColor: theme.button }]}
-        >
-          <Icon name="back" size={22} color={theme.text} />
-        </Pressable>
-        <Text style={[shared.pageTitle, { color: theme.text }]}>Settings</Text>
-      </View>
-      <ScrollView
-        style={shared.pageScroll}
-        contentContainerStyle={shared.pageBody}
-      >
-        <Text style={[shared.sectionTitle, { color: theme.muted }]}>
-          SOUND & FEEL
-        </Text>
-        <View style={[shared.section, { backgroundColor: theme.button }]}>
-          {row('sound', 'Sound', sound, v =>
-            onChange({ settings: { sound: v, vibration } }),
-          )}
-          <View style={shared.divider} />
-          {row('vibrate', 'Vibration', vibration, v =>
-            onChange({ settings: { sound, vibration: v } }),
-          )}
-        </View>
-
-        <Text style={[shared.sectionTitle, { color: theme.muted }]}>THEME</Text>
-        <View style={shared.themeGrid}>
-          {Object.keys(THEME_UNLOCKS).map(key => {
-            const t = THEMES[key];
-            const open = themeUnlocked(key, stars);
-            const on = progress.themeKey === key;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => onChange({ themeKey: key })}
-                disabled={!open}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  open
-                    ? t.name
-                    : `${t.name}, locked, needs ${THEME_UNLOCKS[key]} stars`
-                }
-                accessibilityState={{ selected: on, disabled: !open }}
-                style={[
-                  shared.themeChip,
-                  {
-                    backgroundColor: t.bgBottom,
-                    borderColor: on ? '#ffffff' : 'rgba(255,255,255,0.15)',
-                    opacity: open ? 1 : 0.6,
-                  },
-                ]}
-              >
-                <View style={[shared.themeTop, { backgroundColor: t.bgTop }]}>
-                  <View style={shared.themeDots}>
-                    {t.colors.slice(0, 4).map(c => (
-                      <View
-                        key={c}
-                        style={[shared.themeDot, { backgroundColor: c }]}
-                      />
-                    ))}
-                  </View>
-                  {on && (
-                    <View style={shared.themeCheck}>
-                      <Icon name="check" size={14} color="#1a1030" />
-                    </View>
-                  )}
-                </View>
-                <View style={shared.themeFoot}>
-                  <Text style={[shared.themeName, { color: t.text }]}>
-                    {t.name}
-                  </Text>
-                  {!open && (
-                    <Text style={[shared.themeLock, { color: t.text }]}>
-                      🔒 {THEME_UNLOCKS[key]} ★
-                    </Text>
-                  )}
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text style={[shared.themeHint, { color: theme.muted }]}>
-          You have ★ {stars}. Win levels with more stars to open themes.
-        </Text>
-
-        <Text style={[shared.sectionTitle, { color: theme.muted }]}>ABOUT</Text>
-        <View
-          style={[
-            shared.section,
-            shared.aboutBox,
-            { backgroundColor: theme.button },
-          ]}
-        >
-          <View style={shared.aboutRow}>
-            <LogoMark size={30} />
-            <Text style={[shared.settingLabel, { color: theme.text }]}>
-              PixiPlay
-            </Text>
-            <Text style={[shared.aboutVersion, { color: theme.muted }]}>
-              Version {APP_VERSION}
-            </Text>
-          </View>
-          <Text style={[shared.aboutText, { color: theme.muted }]}>
-            Your progress is saved only on this device. PixiPlay has no ads, no
-            accounts and collects no personal data.
-          </Text>
-        </View>
-      </ScrollView>
     </View>
   );
 }
@@ -571,61 +441,16 @@ export function PopStars({ count, size }) {
   );
 }
 
-// Grid of level tiles. Won levels show their best stars; levels past
-// `unlocked` are locked, and a few locked ones show what's ahead.
-export function LevelGrid({ stars, unlocked, current, theme, onPick }) {
-  const { width } = useWindowDimensions();
-  const cols = 4;
-  const gap = 12;
-  const tile = Math.floor(
-    (Math.min(width, 420) - 40 - (cols - 1) * gap) / cols,
-  );
-  const total = Math.ceil((unlocked + 4) / cols) * cols;
-  return (
-    <View style={[shared.levelGrid, { gap }]}>
-      {Array.from({ length: total }, (_, i) => i + 1).map(n => {
-        const locked = n > unlocked;
-        return (
-          <Pressable
-            key={n}
-            disabled={locked}
-            onPress={() => onPick(n)}
-            accessibilityLabel={
-              locked
-                ? `Level ${n}, locked`
-                : `Level ${n}, ${stars[n] || 0} stars`
-            }
-            style={({ pressed }) => [
-              shared.levelTile,
-              {
-                width: tile,
-                height: tile,
-                backgroundColor: theme.button,
-                borderColor: n === current ? theme.text : 'transparent',
-                opacity: locked ? 0.35 : pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <Text style={[shared.levelNum, { color: theme.text }]}>
-              {locked ? '🔒' : n}
-            </Text>
-            {!locked && <Stars count={stars[n] || 0} size={14} />}
-          </Pressable>
-        );
-      })}
-    </View>
-  );
+// A game's hint button, hidden when "Show Hints" is off.
+export function HintButton(props) {
+  return useContext(HintsContext) ? <Button {...props} /> : null;
 }
 
 // The player's coins, shown at the top of every screen.
 export function CoinPill({ coins, theme }) {
   return (
     <View
-      style={[
-        shared.coinPill,
-        shared.coinRow,
-        { backgroundColor: theme.button },
-      ]}
+      style={[shared.coinPill, shared.coinRow]}
       accessibilityLabel={`${coins} coins`}
     >
       <Icon name="coin" size={22} />
@@ -634,207 +459,259 @@ export function CoinPill({ coins, theme }) {
   );
 }
 
-export const shared = StyleSheet.create({
-  buttonIcon: {},
-  iconButton: {
-    width: 44,
-    height: 44,
-    paddingVertical: 0,
-    paddingHorizontal: 0,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  coinRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  levelGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 20,
-    paddingBottom: 40,
-  },
-  levelTile: {
-    borderRadius: 16,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  levelNum: { fontSize: 22, fontWeight: '800' },
-  popStars: { flexDirection: 'row', marginVertical: 4 },
-  root: { flex: 1, alignItems: 'center' },
-  fill: { flex: 1 },
-  segment: { flexDirection: 'row', gap: 6 },
-  segmentItem: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 10 },
-  segmentText: { fontSize: 14, fontWeight: '700' },
-  page: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    alignItems: 'center',
-  },
-  pageHeader: {
-    width: '100%',
-    maxWidth: 460,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 6,
-  },
-  pageBack: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pageTitle: { fontSize: 28, fontWeight: '800' },
-  pageScroll: { flex: 1, width: '100%' },
-  aboutBox: { paddingVertical: 14 },
-  aboutRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  aboutVersion: { fontSize: 13, fontWeight: '600' },
-  aboutText: { fontSize: 13, lineHeight: 19, marginTop: 10 },
-  pageBody: {
-    width: '100%',
-    maxWidth: 460,
-    alignSelf: 'center',
-    paddingHorizontal: 20,
-    paddingBottom: 30,
-  },
-  sectionTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    marginTop: 22,
-    marginBottom: 10,
-    marginLeft: 4,
-  },
-  section: { borderRadius: 20, paddingHorizontal: 16 },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingVertical: 14,
-  },
-  settingIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  settingLabel: { flex: 1, fontSize: 17, fontWeight: '600' },
-  divider: {
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    marginLeft: 50,
-  },
-  themeGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: 12,
-  },
-  themeChip: {
-    width: '48%',
-    borderRadius: 18,
-    borderWidth: 2,
-    overflow: 'hidden',
-  },
-  themeTop: {
-    height: 62,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  themeCheck: {
-    position: 'absolute',
-    right: 8,
-    top: 8,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#ffffff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  themeFoot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  themeName: { fontSize: 15, fontWeight: '700' },
-  themeDots: { flexDirection: 'row', gap: 6 },
-  themeDot: { width: 16, height: 16, borderRadius: 8 },
-  themeLock: { fontSize: 12, fontWeight: '700' },
-  themeHint: { fontSize: 13, marginTop: 16, textAlign: 'center' },
-  header: {
-    width: '100%',
-    maxWidth: 420,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  title: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '800',
-    includeFontPadding: false,
-  },
-  sub: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 0,
-    includeFontPadding: false,
-  },
-  message: {
-    fontSize: 14,
-    marginTop: 6,
-    minHeight: 20,
-    textAlign: 'center',
-    paddingHorizontal: 20,
-  },
-  headerButtons: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  headerLeft: { flex: 1, flexShrink: 1, marginRight: 10 },
-  coinPill: {
-    height: 44,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-    borderRadius: 14,
-  },
-  coinText: { fontSize: 15, fontWeight: '800' },
-  coinsWon: { fontSize: 22, fontWeight: '800', marginTop: 6 },
-  buttonSmall: { paddingVertical: 9, paddingHorizontal: 14, borderRadius: 12 },
-  buttonTextSmall: { fontSize: 14 },
-  buttonCompact: { paddingHorizontal: 12 },
-  buttonTextCompact: { fontSize: 15 },
-  confetti: { position: 'absolute', top: -20, borderRadius: 2 },
-  button: {
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 14,
-    alignItems: 'center',
-  },
-  buttonText: { fontSize: 16, fontWeight: '700' },
-  overlay: {
-    // Written out: StyleSheet.absoluteFillObject no longer exists in React Native 0.88.
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  card: { padding: 28, borderRadius: 24, alignItems: 'center', minWidth: 260 },
-  winTitle: { fontSize: 32, fontWeight: '800', marginBottom: 8 },
-  winButtons: { flexDirection: 'row', gap: 12, marginTop: 20 },
-  winText: { fontSize: 16, marginTop: 4, textAlign: 'center' },
-});
+// The raised edge every button has: light on top, dark underneath.
+export const raised = {
+  borderWidth: 1.5,
+  borderBottomWidth: 4,
+  borderColor: NAVY.line,
+  borderBottomColor: NAVY.lip,
+};
+
+// A dimmed screen with its card popping in. `delay` holds it back a moment.
+export function Popup({ children, delay = 0 }) {
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const show = Animated.spring(t, {
+      toValue: 1,
+      delay,
+      friction: 6,
+      tension: 80,
+      useNativeDriver: true,
+    });
+    show.start();
+    return () => show.stop();
+  }, [t, delay]);
+  const opacity = t.interpolate({
+    inputRange: [0, 0.4],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  const scale = t.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] });
+  return (
+    <Animated.View style={[shared.overlay, { opacity }]}>
+      <Animated.View style={[shared.popupBody, { transform: [{ scale }] }]}>
+        {children}
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+// Asked when Back is pressed in the middle of a game.
+export function QuitPopup({ theme, onQuit, onResume, saved }) {
+  return (
+    <Popup>
+      <View style={shared.card}>
+        <Text style={[shared.winTitle, shared.askTitle]}>Quit game?</Text>
+        <Text style={[shared.askText, { color: theme.text }]}>
+          {saved
+            ? 'Your progress is saved.'
+            : 'If you quit, this game will end.'}
+        </Text>
+        <View style={shared.winButtons}>
+          <Pressable
+            onPress={onQuit}
+            accessibilityRole="button"
+            accessibilityLabel="Quit"
+            style={[shared.button, shared.popSecondary]}
+          >
+            <Text style={[shared.buttonText, { color: theme.text }]}>Quit</Text>
+          </Pressable>
+          <Pressable
+            onPress={onResume}
+            accessibilityRole="button"
+            accessibilityLabel="Resume"
+            style={[shared.button, shared.popPrimary]}
+          >
+            <Text style={[shared.buttonText, shared.askResume]}>Resume</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Popup>
+  );
+}
+
+export const shared = skinned(
+  StyleSheet.create({
+    pressed: { opacity: 0.8, transform: [{ scale: 0.96 }] },
+    askTitle: { color: '#ffd84d' },
+    askText: { fontSize: 15, marginBottom: 14, textAlign: 'center' },
+    askResume: { color: '#14134a' },
+    popupBody: {
+      width: '100%',
+      height: '100%',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    buttonIcon: {},
+    iconButton: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      borderWidth: 1.5,
+      borderColor: NAVY.line,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    coinRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    levelGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      paddingHorizontal: 20,
+      paddingBottom: 40,
+    },
+    levelTile: {
+      borderRadius: 20,
+      borderWidth: 1.5,
+      borderBottomWidth: 5,
+      borderColor: NAVY.line,
+      backgroundColor: NAVY.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 2,
+    },
+    levelWon: { borderColor: NAVY.gold },
+    levelLocked: { backgroundColor: NAVY.deep, borderColor: '#2b1d66' },
+    levelNext: { backgroundColor: NAVY.gold, borderColor: '#ffe58a' },
+    levelNum: { fontSize: 24, fontWeight: '800', color: '#ffffff' },
+    levelNumLocked: { opacity: 0.45 },
+    levelNumNext: { color: NAVY.ink },
+    popStars: { flexDirection: 'row', marginVertical: 4 },
+    root: { flex: 1, alignItems: 'center' },
+    fill: { flex: 1 },
+    segment: { flexDirection: 'row', gap: 6 },
+    segmentItem: {
+      paddingVertical: 7,
+      paddingHorizontal: 12,
+      borderRadius: 10,
+    },
+    segmentText: { fontSize: 14, fontWeight: '700' },
+    settingRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      paddingVertical: 14,
+    },
+    settingLabel: { flex: 1, fontSize: 17, fontWeight: '600' },
+    header: {
+      width: '100%',
+      maxWidth: 420,
+      paddingHorizontal: 20,
+      paddingTop: 12,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    title: {
+      textShadowColor: 'rgba(0,0,0,0.4)',
+      textShadowOffset: { width: 0, height: 3 },
+      textShadowRadius: 4,
+      fontSize: 28,
+      lineHeight: 34,
+      fontWeight: '800',
+      includeFontPadding: false,
+    },
+    sub: {
+      fontSize: 13,
+      lineHeight: 18,
+      marginTop: 0,
+      includeFontPadding: false,
+    },
+    message: {
+      fontSize: 14,
+      marginTop: 6,
+      minHeight: 20,
+      textAlign: 'center',
+      paddingHorizontal: 20,
+    },
+    headerButtons: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+    headerLeft: { flex: 1, flexShrink: 1, marginRight: 10 },
+    coinPill: {
+      height: 46,
+      justifyContent: 'center',
+      paddingHorizontal: 14,
+      borderRadius: 23,
+      borderWidth: 1.5,
+      borderColor: NAVY.line,
+      backgroundColor: NAVY.deep,
+    },
+    coinText: { fontSize: 15, fontWeight: '800' },
+    coinsWon: { fontSize: 22, fontWeight: '800', marginTop: 6 },
+    buttonSmall: {
+      paddingVertical: 9,
+      paddingHorizontal: 14,
+      borderRadius: 12,
+    },
+    buttonTextSmall: { fontSize: 14 },
+    buttonCompact: { paddingHorizontal: 12 },
+    buttonTextCompact: { fontSize: 15 },
+    confetti: { position: 'absolute', top: -20, borderRadius: 2 },
+    button: {
+      ...raised,
+      paddingVertical: 12,
+      paddingHorizontal: 22,
+      borderRadius: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    buttonText: { fontSize: 17, fontWeight: '800' },
+    overlay: {
+      // Written out: StyleSheet.absoluteFillObject no longer exists in React Native 0.88.
+      position: 'absolute',
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      backgroundColor: 'rgba(4,8,18,0.76)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    card: {
+      padding: 28,
+      borderRadius: 28,
+      alignItems: 'center',
+      minWidth: 290,
+      borderWidth: 2,
+      borderColor: '#7a52e8',
+      backgroundColor: NAVY.card,
+      elevation: 18,
+    },
+    // the two kinds of button on a popup: gold to carry on, outlined otherwise
+    panel: {
+      backgroundColor: NAVY.card,
+      borderWidth: 1.5,
+      borderColor: NAVY.line,
+    },
+    popPrimary: {
+      borderRadius: 26,
+      borderWidth: 0,
+      borderTopWidth: 0,
+      borderLeftWidth: 0,
+      borderRightWidth: 0,
+      borderBottomWidth: 4,
+      borderBottomColor: '#c99a00',
+      backgroundColor: NAVY.gold,
+    },
+    popSecondary: {
+      borderRadius: 26,
+      borderWidth: 1.5,
+      borderBottomWidth: 4,
+      borderColor: '#8d5cf0',
+      borderTopColor: '#8d5cf0',
+      borderLeftColor: '#8d5cf0',
+      borderRightColor: '#8d5cf0',
+      borderBottomColor: NAVY.lip,
+      backgroundColor: NAVY.accent,
+    },
+    winTitle: {
+      fontSize: 32,
+      fontWeight: '800',
+      marginBottom: 8,
+      textAlign: 'center',
+      textShadowColor: 'rgba(0,0,0,0.35)',
+      textShadowOffset: { width: 0, height: 3 },
+      textShadowRadius: 0,
+    },
+    winButtons: { flexDirection: 'row', gap: 12, marginTop: 20 },
+    winText: { fontSize: 16, marginTop: 4, textAlign: 'center' },
+  }),
+);

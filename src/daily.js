@@ -33,5 +33,6 @@ export function afterDailyWin(daily, today) {
     streak,
     best: Math.max(daily?.best || 0, streak),
     lastWonDate: today,
+    solved: (daily?.solved || 0) + 1,
   };
 }

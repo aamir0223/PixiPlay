@@ -71,7 +71,7 @@ test('the home screen has a Sudoku card; level 1 is a 4×4 board', async () => {
   await press(root, 'Got it');
   expect((await saved()).rulesSeen).toEqual(['sudoku']);
   await press(root, 'Level 1, 0 stars');
-  expect(screenText(root)).toContain('Starter  ·  4×4  ·  numbers 1 to 4');
+  expect(screenText(root)).toContain('4×4');
   expect((await saved()).sudoku.round).toEqual(newRound(1));
 });
 
