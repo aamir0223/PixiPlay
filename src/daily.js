@@ -36,3 +36,11 @@ export function afterDailyWin(daily, today) {
     solved: (daily?.solved || 0) + 1,
   };
 }
+
+// The app streak: one more for each day PixiPlay is opened in a row.
+// visit = { streak, best, lastDate }
+export function afterVisit(visit, today) {
+  if (visit?.lastDate === today) return visit;
+  const streak = visit?.lastDate === previousDay(today) ? visit.streak + 1 : 1;
+  return { streak, best: Math.max(visit?.best || 0, streak), lastDate: today };
+}

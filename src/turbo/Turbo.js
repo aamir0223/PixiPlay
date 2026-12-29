@@ -1,10 +1,11 @@
 // Turbo Ridge: a 3D racing game. It is one offline web page (built from
 // tools/turbo) shown full screen inside the app; it keeps its own career and best
 // times, and tells the app when a race ends so coins can be paid.
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AppState,
   BackHandler,
+  NativeModules,
   StatusBar,
   StyleSheet,
   View,
@@ -13,6 +14,7 @@ import { WebView } from 'react-native-webview';
 import { useRewardedAd } from '../ads';
 import { REWARD_COINS } from '../adsLogic';
 import { PRICES, buy } from '../shop';
+import ShopScreen from './shop/ShopScreen';
 
 const PAGE = { uri: 'file:///android_asset/turbo/index.html' };
 // coins for finishing 1st, 2nd and 3rd
@@ -20,7 +22,17 @@ export const RACE_COINS = [15, 10, 5];
 
 export default function Turbo({ progress, setProgress, onHome }) {
   const web = useRef(null);
+  // the shop lies over the game; `car` is the one the game has selected
+  const [shopCar, setShopCar] = useState(null);
+  const [shopTab, setShopTab] = useState('Offers');
+  const shopOpen = useRef(false);
   const run = code => web.current?.injectJavaScript(`${code};true;`);
+
+  // the screens are drawn wide, so the phone is held sideways here only
+  useEffect(() => {
+    NativeModules.Reminders?.landscape?.(true);
+    return () => NativeModules.Reminders?.landscape?.(false);
+  }, []);
 
   // coins and what has been bought, so the game can lock and sell cars and maps
   const shop = JSON.stringify({
@@ -48,9 +60,26 @@ export default function Turbo({ progress, setProgress, onHome }) {
     );
   };
 
+  const openShop = (car, tab) => {
+    setShopTab(tab || 'Offers');
+    shopOpen.current = true;
+    setShopCar(car);
+    run('window.appActive && window.appActive(false)');
+  };
+  const closeShop = () => {
+    shopOpen.current = false;
+    setShopCar(null);
+    run('window.appActive && window.appActive(true)');
+  };
+  const pickCar = car => {
+    setShopCar(car);
+    run(`window.appPickCar && window.appPickCar(${JSON.stringify(car)})`);
+  };
+
   useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      run('window.appBack && window.appBack()');
+      if (shopOpen.current) closeShop();
+      else run('window.appBack && window.appBack()');
       return true;
     });
     const state = AppState.addEventListener('change', next =>
@@ -60,6 +89,8 @@ export default function Turbo({ progress, setProgress, onHome }) {
       back.remove();
       state.remove();
     };
+    // set up once: it only reads refs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const onMessage = event => {
@@ -70,6 +101,7 @@ export default function Turbo({ progress, setProgress, onHome }) {
       return;
     }
     if (message.type === 'exit') onHome();
+    if (message.type === 'shop') openShop(message.car || 'falcon', message.tab);
     if (message.type === 'ad') watchAd();
     if (message.type === 'adState') offerAd();
     if (message.type === 'buy') {
@@ -103,6 +135,17 @@ export default function Turbo({ progress, setProgress, onHome }) {
         overScrollMode="never"
         style={styles.web}
       />
+      {!!shopCar && (
+        <ShopScreen
+          progress={progress}
+          setProgress={setProgress}
+          ad={ad}
+          selected={shopCar}
+          onSelect={pickCar}
+          onClose={closeShop}
+          startTab={shopTab}
+        />
+      )}
     </View>
   );
 }

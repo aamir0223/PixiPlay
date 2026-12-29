@@ -29,7 +29,8 @@ export function stats(progress) {
   return {
     stars: perGame.reduce((a, b) => a + b, 0),
     gamesWithStars: perGame.filter(n => n > 0).length,
-    bestStreak: progress.daily.best,
+    // a streak earned before by winning daily puzzles still counts
+    bestStreak: Math.max(progress.visit?.best || 0, progress.daily.best),
     boardWins: progress.ludo.won,
     extras: (progress.owned || []).length,
   };
@@ -52,7 +53,7 @@ function goals(progress) {
     ['explorer', 'Games', 'games', 'Game Explorer', 'Win in 5 different games.', 20, 5, s.gamesWithStars],
     ['daily10', 'Challenges', 'target', 'Challenge Master', 'Solve 10 daily puzzles.', 30, 10, progress.daily.solved || 0],
     ['level5', 'Milestones', 'crown', 'Rising Player', 'Reach Level 5 in any game.', 25, 5, topLevel(progress)],
-    ['streak', 'Challenges', 'star', 'Play Streak', 'Win the daily puzzle 3 days in a row.', 15, 3, s.bestStreak],
+    ['streak', 'Challenges', 'star', 'Play Streak', 'Open PixiPlay 3 days in a row.', 15, 3, s.bestStreak],
     ['board', 'Games', 'trophy', 'Board Winner', 'Win a Board Race.', 20, 1, s.boardWins],
     ['allround', 'Games', 'games', 'All-rounder', 'Win in 10 different games.', 50, 10, s.gamesWithStars],
     ['stars25', 'Milestones', 'star', 'Star Collector', 'Collect 25 stars.', 25, 25, s.stars],

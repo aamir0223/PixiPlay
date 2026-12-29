@@ -62,6 +62,13 @@ function gameList(progress) {
       info: '2–4 Players',
     },
     {
+      screen: 'chess',
+      kind: 'Board',
+      title: 'Chess',
+      line: 'Trap the king: 2 players or vs computer',
+      info: '2 Players',
+    },
+    {
       screen: 'bubble',
       kind: 'Arcade',
       title: 'Bubble Shooter',
@@ -252,7 +259,7 @@ function tagIcon(screen) {
   if (screen === 'turbo') {
     return 'racing';
   }
-  return screen === 'ludo' || screen === 'dots' ? 'players' : 'level';
+  return ['ludo', 'dots', 'chess'].includes(screen) ? 'players' : 'level';
 }
 
 function GameCard({ screen, title, line, info, onPress }) {

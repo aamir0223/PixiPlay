@@ -13,6 +13,7 @@ export const PICTURE_FOR = {
   memory: require('./art/memory.jpg'),
   sudoku: require('./art/sudoku.jpg'),
   dots: require('./art/dots.jpg'),
+  chess: require('./art/chess.jpg'),
   tileslide: require('./art/tileslide.jpg'),
   pixel: require('./art/pixel.jpg'),
   crossword: require('./art/crossword.jpg'),

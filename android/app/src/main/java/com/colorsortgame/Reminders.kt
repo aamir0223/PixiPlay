@@ -10,6 +10,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Build
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
@@ -36,6 +37,18 @@ private fun alarm(context: Context, id: Int, title: String = "", text: String = 
 class RemindersModule(private val app: ReactApplicationContext) :
   ReactContextBaseJavaModule(app) {
   override fun getName() = "Reminders"
+
+  // The racing game is drawn for a phone held sideways. (It lives here only
+  // so the app needs one small native module, not two.)
+  @ReactMethod
+  fun landscape(on: Boolean) {
+    val activity = app.currentActivity ?: return
+    activity.runOnUiThread {
+      activity.requestedOrientation =
+        if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+  }
 
   // Replaces everything waiting with this list; an empty list turns them off.
   @ReactMethod

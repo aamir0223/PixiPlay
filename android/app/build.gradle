@@ -84,8 +84,8 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Raise versionCode by 1 for every upload to Google Play.
-        versionCode 6
-        versionName "1.0.0"
+        versionCode 9
+        versionName "1.2.1"
     }
     signingConfigs {
         debug {

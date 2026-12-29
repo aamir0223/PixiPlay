@@ -24,7 +24,7 @@ export function plan(daily, now = new Date()) {
       at: at.getTime(),
       title: streak ? '🔥 Keep your streak' : '🧩 New puzzle today',
       text: streak
-        ? "Solve today's puzzle to keep your streak going."
+        ? "Solve today's puzzle to keep your puzzle streak going."
         : 'Your Color Sort daily puzzle is ready!',
     });
   }

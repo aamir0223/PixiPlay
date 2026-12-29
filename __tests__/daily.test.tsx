@@ -307,3 +307,18 @@ test('turning Show Hints off hides the hint button', async () => {
   expect(hint()).toHaveLength(0);
   expect((await saved()).settings.hints).toBe(false);
 });
+
+test('opening the app on following days grows the day streak', () => {
+  const { afterVisit } = require('../src/daily');
+  const one = afterVisit(undefined, '2026-12-28');
+  expect(one).toEqual({ streak: 1, best: 1, lastDate: '2026-12-28' });
+  expect(afterVisit(one, '2026-12-28')).toBe(one);
+  const two = afterVisit(one, '2026-12-29');
+  expect(two.streak).toBe(2);
+  // a missed day starts again, the best is kept
+  expect(afterVisit(two, '2027-01-02')).toEqual({
+    streak: 1,
+    best: 2,
+    lastDate: '2027-01-02',
+  });
+});

@@ -10,6 +10,8 @@ import { HomeBanner } from './ads';
 import { AD_STRIP, AdSpace } from './screen';
 import { NAVY } from './premium';
 import { allowReminders, syncReminders } from './reminders';
+import { afterVisit } from './daily';
+import { dateKey } from './logic';
 import { loadProgress, saveProgress } from './storage';
 import { setFeedbackOptions } from './feedback';
 import { START_COINS } from './coins';
@@ -33,6 +35,7 @@ import GhostMaze from './ghostmaze/GhostMaze';
 import Pop from './pop/Pop';
 import Dressup from './dressup/Dressup';
 import Dots from './dots/Dots';
+import Chess from './chess/Chess';
 import Snake from './snake/Snake';
 import Memory from './memory/Memory';
 import Bubble from './bubble/Bubble';
@@ -49,6 +52,7 @@ const NEW_PLAYER = {
   settings: { sound: true, vibration: true, hints: true, reminders: true },
   coins: START_COINS,
   daily: { streak: 0, best: 0, lastWonDate: null, board: null, stars: 0 },
+  visit: { streak: 0, best: 0, lastDate: null }, // days opened in a row
   blockfit: {
     best: 0,
     game: null,
@@ -81,6 +85,14 @@ const NEW_PLAYER = {
     level: 'easy',
     vsCpu: { easy: [0, 0, 0], medium: [0, 0, 0], hard: [0, 0, 0] },
   },
+  chess: {
+    game: null,
+    mode: 'cpu',
+    level: 'easy',
+    wins: [0, 0],
+    draws: 0,
+    vsCpu: { easy: [0, 0, 0], medium: [0, 0, 0], hard: [0, 0, 0] },
+  },
   rulesSeen: [], // games whose How to play popup was closed
   askedReminders: false, // Android's notification question has been asked
 };
@@ -88,7 +100,7 @@ const NEW_PLAYER = {
 export default function Main() {
   // null while progress loads from the phone.
   const [progress, setProgress] = useState(null);
-  const [screen, setScreen] = useState('home'); // 'home', 'colorsort', 'blockfit', 'tileslide', 'merge', 'pixel', 'sudoku', 'crossword', 'wordsearch', 'timetwin', 'scale', 'space', 'ghostmaze', 'dressup', 'pop', 'dots', 'snake', 'memory', 'bubble' or 'ludo'
+  const [screen, setScreen] = useState('home'); // 'home', 'colorsort', 'blockfit', 'tileslide', 'merge', 'pixel', 'sudoku', 'crossword', 'wordsearch', 'timetwin', 'scale', 'space', 'ghostmaze', 'dressup', 'pop', 'dots', 'snake', 'memory', 'bubble', 'ludo' or 'chess'
 
   const [tab, setTab] = useState('home'); // the tab open on the home screen
   const insets = useSafeAreaInsets();
@@ -101,6 +113,23 @@ export default function Main() {
   useEffect(() => {
     if (progress) saveProgress(progress);
   }, [progress]);
+
+  // Opening the app counts for the day streak, also when it was left open
+  // overnight and comes back to the front.
+  const loaded = !!progress;
+  useEffect(() => {
+    if (!loaded) return undefined;
+    const count = () =>
+      setProgress(p => {
+        const visit = afterVisit(p.visit, dateKey());
+        return visit === p.visit ? p : { ...p, visit };
+      });
+    count();
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') count();
+    });
+    return () => sub.remove();
+  }, [loaded]);
 
   // Sound and vibration follow the player's settings.
   useEffect(() => {
@@ -264,6 +293,10 @@ export default function Main() {
     if (screen === 'dots')
       return (
         <Dots progress={progress} setProgress={setProgress} onHome={goHome} />
+      );
+    if (screen === 'chess')
+      return (
+        <Chess progress={progress} setProgress={setProgress} onHome={goHome} />
       );
     if (screen === 'pop')
       return (

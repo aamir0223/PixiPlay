@@ -14,6 +14,7 @@ import { validRound as validWordSearchRound } from './wordsearch/logic.js';
 import { validRound as validTimeTwinRound } from './timetwin/logic.js';
 import { validRound as validScaleRound } from './scale/logic.js';
 import { validGame as validDots } from './dots/logic.js';
+import { validGame as validChess } from './chess/logic.js';
 import { validRound as validMemoryRound } from './memory/logic.js';
 import { validGame as validLudo } from './ludo/logic.js';
 
@@ -142,6 +143,16 @@ export function encodeProgress(progress) {
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
+function decodeVisit(v) {
+  if (!DATE_KEY.test(v?.lastDate) || !isInt(v.streak, 1))
+    return { streak: 0, best: 0, lastDate: null };
+  return {
+    streak: v.streak,
+    best: Math.max(v.streak, isInt(v.best, 0) ? v.best : 0),
+    lastDate: v.lastDate,
+  };
+}
+
 function decodeDaily(d) {
   const daily = {
     streak: 0,
@@ -209,6 +220,24 @@ function decodeDots(d) {
     draws: count(d?.draws),
     mode: ['3p', 'cpu'].includes(d?.mode) ? d.mode : '2p',
     level: ['easy', 'medium', 'hard'].includes(d?.level) ? d.level : 'easy',
+    vsCpu: Object.fromEntries(
+      ['easy', 'medium', 'hard'].map(k => [
+        k,
+        [0, 1, 2].map(i => count(d?.vsCpu?.[k]?.[i])),
+      ]),
+    ),
+  };
+}
+
+// Chess: who plays, the game in progress and results.
+function decodeChess(d) {
+  const count = x => (Number.isInteger(x) && x >= 0 ? x : 0);
+  return {
+    game: validChess(d?.game) ? d.game : null,
+    mode: d?.mode === '2p' ? '2p' : 'cpu',
+    level: ['easy', 'medium', 'hard'].includes(d?.level) ? d.level : 'easy',
+    wins: [0, 1].map(i => count(d?.wins?.[i])),
+    draws: count(d?.draws),
     vsCpu: Object.fromEntries(
       ['easy', 'medium', 'hard'].map(k => [
         k,
@@ -382,8 +411,13 @@ export function decodeProgress(text) {
     unlocked,
     settings,
     coins,
+    gems: isInt(data.gems, 0) ? data.gems : 0,
+    turboShop: isInt(data.turboShop?.claimedAt, 1)
+      ? { claimedAt: data.turboShop.claimedAt }
+      : {},
     owned,
     daily: decodeDaily(data.daily),
+    visit: decodeVisit(data.visit),
     playerName:
       typeof data.playerName === 'string' ? data.playerName.slice(0, 14) : '',
     claimed: Array.isArray(data.claimed)
@@ -406,6 +440,7 @@ export function decodeProgress(text) {
     bubble: { levels: decodeLevels(data.bubble?.levels) },
     ludo: decodeLudo(data.ludo),
     dots: decodeDots(data.dots),
+    chess: decodeChess(data.chess),
     dressup: {
       levels: decodeLevels(data.dressup?.levels),
       gender: data.dressup?.gender === 'boy' ? 'boy' : 'girl',

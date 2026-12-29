@@ -15,8 +15,6 @@ import { Popup } from './ui';
 import { Icon } from './designIcons';
 import { FreeCoinsButton } from './ads';
 import { achievements, playerProgress, stats } from './achievements';
-import { currentStreak } from './daily';
-import { dateKey } from './logic';
 import { totalStars } from './themes';
 import { NAVY } from './premium';
 import { shareApp } from './share';
@@ -130,7 +128,7 @@ export default function ProfilePage({
     ['games', s.gamesWithStars, 'Games Won'],
     ['trophy', done, 'Achievements'],
     ['target', progress.daily.solved, 'Challenges'],
-    ['fire', currentStreak(progress.daily, dateKey()), 'Day Streak'],
+    ['fire', progress.visit?.streak || 0, 'Day Streak'],
   ];
   const ranked = levelGames(progress, games);
 
