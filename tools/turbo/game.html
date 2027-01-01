@@ -352,6 +352,7 @@ button:disabled { opacity: .38; cursor: default; }
       <button class="big blue" id="pRestart" style="left:680px;top:404px;width:380px;height:84px;font-size:40px">↻ Restart</button>
       <button class="big blue" id="pMenu" style="left:680px;top:508px;width:380px;height:84px;font-size:40px">🏠 Menu</button>
       <button class="big blue" data-go="settings" style="left:680px;top:612px;width:380px;height:84px;font-size:40px">⚙️ Settings</button>
+      <div class="abs" style="left:1100px;top:350px;width:200px;font-size:34px">🎵 Music</div><div class="abs" style="left:1300px;top:340px"><button class="switch" data-toggle="music" aria-label="Music" style="position:relative"></button></div>
       <div class="abs" style="left:1100px;top:400px;width:200px;font-size:34px">🔊 Sound</div><div class="abs" style="left:1300px;top:390px"><button class="switch" data-toggle="mute" aria-label="Sound" style="position:relative"></button></div>
       <button id="pCam" class="blue" style="left:1100px;top:560px;width:324px;height:72px;font-size:32px">📷 Camera</button>
     </div>
@@ -388,17 +389,17 @@ const BIG = 1.3;            // how much the cars are enlarged in the race
 const N = 600;              // samples per lap
 const LAPS = 3;
 const MAPS = [
-  { id: 'city', name: 'City Centre', seed: 11, radii: [265,265,205,175,250,285,215,235,170,200,280,260,185,225,275,215], sx: 1.15, sz: .9, hill: 9,
+  { id: 'city', name: 'City Centre', seed: 11, size: [370, 230], wave: .035, hill: 9,
     sky: '#a48fd2', fog: '#d9bfc6', ground: '#8a8f99', light: 1, scene: 'city' },
-  { id: 'night', name: 'Night City', seed: 23, radii: [250,285,200,170,255,215,280,240,165,215,270,195,240,290,205,185], sx: 1, sz: 1, hill: 9,
+  { id: 'night', name: 'Night City', seed: 23, size: [395, 220], wave: .03, hill: 9,
     sky: '#070a1c', fog: '#0b1030', ground: '#171a26', light: .22, scene: 'city', night: true },
-  { id: 'mountain', name: 'Mountain Road', seed: 37, radii: [285,215,170,260,290,190,230,165,255,290,205,175,265,220,185,250], sx: 1.05, sz: .95, hill: 28,
+  { id: 'mountain', name: 'Mountain Road', seed: 37, size: [365, 250], wave: .055, hill: 28,
     sky: '#9fc4ea', fog: '#b9cbdc', ground: '#5d7446', light: .95, scene: 'mountain' },
-  { id: 'valley', name: 'Green Valley', seed: 41, radii: [230,290,265,185,200,280,295,210,180,265,240,175,255,285,200,190], sx: 1.2, sz: .85, hill: 15,
+  { id: 'valley', name: 'Green Valley', seed: 41, size: [420, 225], wave: .04, hill: 15,
     sky: '#a5ddff', fog: '#d3ecf5', ground: '#5fa53f', light: 1.05, scene: 'valley' },
-  { id: 'desert', name: 'Desert Canyon', seed: 53, radii: [290,270,185,215,280,175,195,285,245,170,230,295,215,175,255,240], sx: 1.1, sz: .95, hill: 16,
+  { id: 'desert', name: 'Desert Canyon', seed: 53, size: [430, 230], wave: .025, hill: 16,
     sky: '#f6c27d', fog: '#eec18d', ground: '#c98a4b', light: 1.05, scene: 'desert' },
-  { id: 'snow', name: 'Snow Pass Night', seed: 67, radii: [270,190,235,290,210,165,250,280,185,215,290,230,170,260,200,240], sx: 1, sz: 1, hill: 24,
+  { id: 'snow', name: 'Snow Pass Night', seed: 67, size: [360, 250], wave: .045, hill: 24,
     sky: '#0a1230', fog: '#1b2550', ground: '#dfe8f5', light: .38, scene: 'snow', night: true },
 ];
 // top: units per second, acc: units per second², turn: radians per second
@@ -420,7 +421,7 @@ const DIFFS = [
 
 // ───────────────────────── save ─────────────────────────
 const SAVE_KEY = 'turboRidgeRacing';
-const save = { unlocked: 1, wins: 0, best: {}, diff: 1, car: 0, map: 0, music: true, mute: false, career: false };
+const save = { unlocked: 1, wins: 0, best: {}, diff: 1, car: 0, map: 0, music: true, music: true, mute: false, career: false };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) { /* storage blocked */ }
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* ignore */ } };
 // Cars and free-race maps are bought with coins. The app keeps the coins and
@@ -433,6 +434,15 @@ const needsBuying = i => i > 0 && !bought('map', MAPS[i].id);
 const mapLocked = i => save.career ? i >= save.unlocked : needsBuying(i);
 
 // ───────────────────────── sound ────────────────────────
+// the racing tune: "Pure Raceway" by MintoDog, CC0 (opengameart.org/content/pure-raceway)
+const tune = new Audio('art/race.ogg');
+tune.loop = true;
+tune.volume = .35; // quiet enough to hear the engine and bumps over it
+function playTune(on) {
+  if (on && !save.mute && save.music !== false) { if (tune.paused) tune.play()?.catch(() => {}); }
+  else if (!tune.paused) tune.pause();
+}
+
 const Sound = {
   ctx: null,
   init() {
@@ -442,7 +452,7 @@ const Sound = {
     const c = this.ctx = new AC();
     this.master = c.createGain(); this.master.connect(c.destination);
     this.fx = c.createGain(); this.fx.connect(this.master);
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
     this.engineGain = c.createGain(); this.engineGain.gain.value = 0;
     lp.connect(this.engineGain); this.engineGain.connect(this.fx);
     this.osc1 = c.createOscillator(); this.osc1.type = 'triangle';
@@ -492,15 +502,17 @@ const Sound = {
   },
   // speed 0..1.3, returns the gear for the HUD
   drive(speed, gas, screech, active) {
+    playTune(active);
     const gear = Math.min(5, Math.floor(speed * 5) + 1);
     if (!this.ctx) return gear;
     const rpm = clamp(speed * 5 - (gear - 1), 0, 1.4);
-    const f = 46 + rpm * 55 + gear * 6;
+    // high enough for a small phone speaker to play it
+    const f = 120 + rpm * 150 + gear * 14;
     const t = this.ctx.currentTime;
     this.osc1.frequency.setTargetAtTime(f, t, .04);
     this.osc2.frequency.setTargetAtTime(f * .502, t, .04);
-    this.engineFilter.frequency.setTargetAtTime(350 + rpm * 350 + (gas ? 150 : 0), t, .15);
-    this.engineGain.gain.setTargetAtTime(active ? (gas ? .14 : .07) : 0, t, .15);
+    this.engineFilter.frequency.setTargetAtTime(900 + rpm * 700 + (gas ? 150 : 0), t, .15);
+    this.engineGain.gain.setTargetAtTime(active ? (gas ? .17 : .1) : 0, t, .15);
     this.screechGain.gain.setTargetAtTime(active && screech ? .045 : 0, t, .05);
     return gear;
   },
@@ -607,12 +619,33 @@ function pbr(map, { rough = .85, vary = .5, bump = 2, metal = 0, shine = 0, ...e
 }
 
 // ───────────────────────── track ────────────────────────
+// A track is a wide rounded rectangle: two long straights and broad corners,
+// with a gentle wave so it is not dull. It starts on a long straight.
+function outline(map) {
+  const [w, h] = map.size, dense = [], along = [0];
+  for (let k = 0; k <= 720; k++) {
+    const a = k / 720 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    const r = (1 / Math.pow(Math.pow(Math.abs(c / w), 4) + Math.pow(Math.abs(s / h), 4), .25)) * (1 + map.wave * Math.sin(a * 5 + map.seed));
+    dense.push([c * r, s * r]);
+    if (k) along.push(along[k - 1] + Math.hypot(dense[k][0] - dense[k - 1][0], dense[k][1] - dense[k - 1][1]));
+  }
+  // the start line: the near end of the top straight
+  let first = 0;
+  while (!(dense[first][1] > h * .8 && dense[first][0] < w * .6)) first++;
+  const total = along[720], points = 28;
+  return Array.from({ length: points }, (_, i) => {
+    const want = (along[first] + i / points * total) % total;
+    let k = 0; while (along[k + 1] < want) k++;
+    return dense[k];
+  });
+}
 function makeTrack(map) {
-  const n = map.radii.length, r = rng(map.seed);
-  const ctrl = map.radii.map((rad, i) => {
-    const a = i / n * Math.PI * 2;
+  const r = rng(map.seed);
+  const line = outline(map);
+  const ctrl = line.map(([x, z], i) => {
+    const a = i / line.length * Math.PI * 2;
     const y = map.hill ? (Math.sin(a * 2 + map.seed) * .55 + Math.sin(a * 3 + 1) * .3 + Math.sin(a * 5 + map.seed * 2) * .2) * map.hill : 0;
-    return new THREE.Vector3(Math.cos(a) * rad * map.sx, y, Math.sin(a) * rad * map.sz);
+    return new THREE.Vector3(x, y, z);
   });
   const curve = new THREE.CatmullRomCurve3(ctrl, true, 'centripetal');
   const pts = curve.getSpacedPoints(N).slice(0, N);
@@ -716,11 +749,6 @@ function buildBrokenBridge(tr, sc) {
       const m = put(end, new THREE.BoxGeometry(3.6, .5, 2 + r() * 2.5), slab, x, -.55, way * (1 + r()));
       m.rotation.set(way * (.25 + r() * .4), r() * .3 - .15, r() * .3 - .15);
     }
-  }
-  // rings along the flight
-  for (const [t, colour] of [[.2, 0x22d3ff], [.55, 0xffd23f], [.9, 0xff5ac8]]) {
-    const g = across(tr, sc, Math.round(lerp(from, to, t)));
-    put(g, new THREE.TorusGeometry(7, .38, 8, 40), new THREE.MeshBasicMaterial({ color: colour, fog: false }), 0, 4.6 + Math.sin(t * Math.PI) * 1.4, 0);
   }
   // rocks with crystals float beside the gap
   const rock = lambert(cold ? 0x6b7390 : 0x7b5b45), crystal = new THREE.MeshBasicMaterial({ color: cold ? 0x8ff0ff : 0xff66d9, fog: false });
@@ -2068,6 +2096,7 @@ function showResults() {
 // the next track the player is allowed to race, or -1
 const nextMap = () => G.map + 1 < MAPS.length && !mapLocked(G.map + 1) ? G.map + 1 : -1;
 function startRace() {
+  tune.currentTime = 0;
   Sound.init();
   if (G.state === 'menu' && forSale()) return;
   if (mapLocked(save.map)) save.map = save.career ? save.unlocked - 1 : 0;
@@ -2102,11 +2131,11 @@ function toMenu(to) {
 }
 // a little picture of each track's real shape
 function trackPicture(map) {
-  const pts = map.radii.map((r, i) => { const a = i / map.radii.length * Math.PI * 2; return [Math.cos(a) * r * map.sx, Math.sin(a) * r * map.sz]; });
+  const pts = outline(map);
   const mid = (a, b) => ((a[0] + b[0]) / 2).toFixed(0) + ' ' + ((a[1] + b[1]) / 2).toFixed(0);
   let d = 'M' + mid(pts[pts.length - 1], pts[0]);
   pts.forEach((p, i) => d += ' Q' + p[0].toFixed(0) + ' ' + p[1].toFixed(0) + ' ' + mid(p, pts[(i + 1) % pts.length]));
-  return '<svg viewBox="-360 -300 720 600"><path d="' + d + 'Z" fill="none" stroke="#0007" stroke-width="58"/><path d="' + d + 'Z" fill="none" stroke="#fff" stroke-width="26"/></svg>';
+  return '<svg viewBox="-480 -330 960 660"><path d="' + d + 'Z" fill="none" stroke="#0007" stroke-width="58"/><path d="' + d + 'Z" fill="none" stroke="#fff" stroke-width="26"/></svg>';
 }
 function go(name) {
   if (name === 'shop' || name === 'rewards' || name === 'coins') {
@@ -2264,14 +2293,14 @@ function openModal(html) {
 }
 function syncSwitches() {
   document.querySelectorAll('[data-toggle]').forEach(b => {
-    const what = b.dataset.toggle, on = !save[what];
+    const what = b.dataset.toggle, on = what === 'mute' ? !save.mute : save.music !== false;
     b.classList.toggle('on', !!on);
     b.setAttribute('aria-pressed', !!on);
     b.onclick = () => { toggle(what); syncSwitches(); };
   });
 }
 function openSettings() {
-  openModal('<h3>Settings</h3>' +
+  openModal('<h3>Settings</h3><div class="line">🎵 Music<button class="switch" data-toggle="music" aria-label="Music"></button></div>' +
     '<div class="line">🔊 Sound<button class="switch" data-toggle="mute" aria-label="Sound"></button></div>' +
     '<div class="line" style="border:0">Difficulty</div><div class="seg3 navy">' + DIFFS.map((d, i) => '<button data-diff="' + i + '" class="' + (i === save.diff ? 'on' : '') + '">' + d.name + '</button>').join('') + '</div>');
   document.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => { save.diff = +b.dataset.diff; persist(); openSettings(); });
@@ -2370,7 +2399,11 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { if (KEYMAP[e.code]) keys[KEYMAP[e.code]] = false; });
 window.addEventListener('blur', () => { clearKeys(); if (G.state === 'race') pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'race') pause(); });
-function toggle(what) { save[what] = !save[what]; persist(); Sound.init(); Sound.apply(); }
+function toggle(what) {
+  save[what] = what === 'music' ? save.music === false : !save[what];
+  persist(); Sound.init(); Sound.apply();
+  if (save.mute || save.music === false) tune.pause();
+}
 $('start').onclick = () => { $('start').blur(); startOrBuy(); };
 
 const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -2610,6 +2643,7 @@ window.appBack = () => {
 };
 window.appActive = on => {
   if (!on && (G.state === 'race' || G.state === 'count')) pause();
+  if (!on) tune.pause();
   if (Sound.ctx) { if (on) Sound.ctx.resume(); else Sound.ctx.suspend(); }
 };
 // used for testing from the browser console

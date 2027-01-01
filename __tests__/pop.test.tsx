@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import App from '../App';
 import { openGame } from '../test-utils/openGame';
 import {
+  balloonSpeed,
   levelSettings,
   makeChoices,
   makeQuestion,
@@ -123,6 +124,13 @@ test('popping every right answer gives 3 stars; letting them fly away counts as 
   expect(passed({ ...lazy, right: levelSettings(12).questions / 2 })).toBe(
     true,
   );
+});
+
+test('balloons start slower and get faster with every sum', () => {
+  const q = levelSettings(1).questions;
+  expect(balloonSpeed(1, 1)).toBeLessThan(levelSettings(1).speed);
+  for (let k = 2; k <= q; k++)
+    expect(balloonSpeed(1, k)).toBeGreaterThan(balloonSpeed(1, k - 1));
 });
 
 test('a wrong balloon is a mistake and disappears', () => {

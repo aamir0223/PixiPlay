@@ -1,6 +1,5 @@
-// A glossy balloon with its knot and string, and the little sum icon.
+// A glossy balloon with its knot and string.
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
 import Svg, {
   Defs,
   Ellipse,
@@ -8,7 +7,6 @@ import Svg, {
   RadialGradient,
   Stop,
 } from 'react-native-svg';
-import { Text } from '../text';
 
 // Drawn once per balloon; only its place changes while it floats.
 export const BalloonArt = React.memo(function BalloonArt({ id, d, color }) {
@@ -42,44 +40,4 @@ export const BalloonArt = React.memo(function BalloonArt({ id, d, color }) {
       />
     </Svg>
   );
-});
-
-const KEYS = [
-  ['+', '#1f6fe0'],
-  ['−', '#1f6fe0'],
-  ['×', '#1f6fe0'],
-  ['=', '#ff9a1f'],
-];
-
-export function SumIcon() {
-  return (
-    <View style={styles.icon}>
-      {KEYS.map(([sign, color]) => (
-        <View key={sign} style={[styles.key, { backgroundColor: color }]}>
-          <Text style={styles.sign}>{sign}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  icon: {
-    width: 34,
-    height: 34,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 2,
-    padding: 2,
-    borderRadius: 8,
-    backgroundColor: '#ffffff',
-  },
-  key: {
-    width: 14,
-    height: 14,
-    borderRadius: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sign: { color: '#ffffff', fontSize: 11, lineHeight: 13, fontWeight: '900' },
 });

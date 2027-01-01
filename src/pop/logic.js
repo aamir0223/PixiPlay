@@ -166,11 +166,16 @@ function next(w, rand) {
   return wave({ ...w, asked: w.asked + 1 }, rand);
 }
 
+// The first sum of a level floats up gently; each next one is faster.
+export function balloonSpeed(n, asked) {
+  const s = levelSettings(n);
+  return s.speed * (0.75 + (0.55 * (asked - 1)) / (s.questions - 1));
+}
+
 // Moves the world on by dt seconds. Returns { world, events } with any of
 // 'missed' (the right balloon flew away) and 'over'.
 export function step(world, dt, rand) {
   if (world.over) return { world, events: [] };
-  const s = levelSettings(world.level);
   let w = {
     ...world,
     t: world.t + dt,
@@ -185,8 +190,7 @@ export function step(world, dt, rand) {
     }
     return { world: w, events };
   }
-  // Balloons speed up a little as the level goes on.
-  const speed = s.speed * (1 + 0.25 * (w.asked / s.questions));
+  const speed = balloonSpeed(w.level, w.asked);
   w.balloons = w.balloons.map(b => ({ ...b, y: b.y - speed * dt }));
   const right = w.balloons.find(b => b.value === w.question.answer);
   if (!right || right.y < -right.r) {

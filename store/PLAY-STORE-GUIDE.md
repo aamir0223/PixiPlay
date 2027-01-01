@@ -46,49 +46,35 @@ For every new version: raise `versionCode` by 1 (and `versionName`, e.g. 1.0.1) 
 
 ## 4. Store listing
 
-**App name** (max 30): `PixiPlay: Fun Games`
+**App name** (max 30): `PixiPlay: Chess & Racing Games`
 
 **Short description** (max 80):
-`Puzzles, arcade, board games & kids' fun, all in one. Free, no accounts!`
+`Play chess, race cars and solve puzzles with your family, even offline!`
 
 **Full description** (max 4000):
 
 ```
-PixiPlay is a colorful collection of fun games – puzzles, arcade classics, board games and games for kids. Free to play, no accounts. Just pick a game and play!
+Looking for something fun to play when there is no internet? PixiPlay brings offline games for kids and grown-ups together in one colorful app. Race a sports car, think through a game of chess, or relax with a puzzle. There is no account to create and nothing to buy: just pick a game and play.
 
-🧩 PUZZLES
-• Color Sort – pour the colors until every bottle holds one
-• Block Fit – fit the shapes and clear full rows and columns
-• Merge Numbers – swipe and merge equal tiles to reach the goal
-• Tile Slide – slide the numbered tiles back into order
-• Pixel Logic – use the number clues to reveal a hidden picture
-• Sudoku – from easy 4×4 boards to classic 9×9
-• Crossword – read the clues and fill in the words
-• Word Search – slide over the letters to find the hidden words
-• Seesaw Balance – place the weights so both sides pull the same
-• Time Twin – your past walks come back as ghosts: team up with yourself to reach the exit
-• Memory Match – turn over cards and find the pairs
+🏎️ Feel the speed
+In Turbo Ridge, our 3D car racing game, you drift around bends, fire the nitro, fly over ramps, speed through a tunnel and leap across a broken bridge.
 
-🕹️ ARCADE
-• Bubble Shooter – aim, shoot and pop 3 or more of a color
-• Snake – eat apples, grow long and dodge walls and ladybugs
-• Space Dodge – steer your ship past the falling rocks
+♟️ Play together, or against the computer
+Enjoy chess on your own with Easy, Medium and Hard opponents, or pass the phone and play with a friend. Board Race is a Ludo-style dice game that the whole family can join, and Dots & Boxes is a quick battle for two players.
 
-🎲 BOARD GAMES – PLAY WITH FRIENDS
-• Board Race – roll the dice and race your tokens home, 2–4 players or against the computer
-• Dots & Boxes – 2 players on one phone, or challenge the computer
+🧩 Give your brain a workout
+Pour colored water until every bottle matches in Color Sort, fit shapes together in Block Fit, and merge tiles in Merge Numbers. If you love number puzzles, try Sudoku or Tile Slide. Word fans can solve a crossword or hunt for hidden words in Word Search. There is also Pixel Logic, where the clues reveal a picture, Balance Scale, Time Twin and a Memory Match game to train your memory.
 
-🎈 FOR KIDS
-• Number Pop – pop the balloon with the right answer and practise adding, taking away, times tables and more
-• Dress Up – pick the right clothes for the beach, school, a party and more
+🕹️ Quick fun for a short break
+Escape the ghosts in Ghost Maze, pop bubbles in Bubble Shooter, grow your snake as long as you can, or steer a spaceship past falling rocks.
 
-⭐ WHY YOU'LL LOVE IT
-• Hundreds of levels that get harder as you go
-• Win stars and coins in every game – one shared coin wallet
-• Unlock beautiful themes: Space, Ocean, Forest, Candy and Sunset
-• Daily Color Sort puzzle to keep your streak going
-• Games work offline – perfect for travel
-• Family-friendly: child-safe ads only (a home banner, a short ad between levels, and optional watch-an-ad-for-coins); no in-app purchases
+🎈 Learning can be playful
+Children practise math by popping the balloon with the right answer in Math Balloons, and get creative choosing outfits in Dress Up.
+
+⭐ Something to come back for
+New levels get harder as you improve. Collect coins and stars, unlock achievements, pick a colorful theme and build your daily streak.
+
+The games work without internet, so they are handy for car rides and flights. PixiPlay is free, family-friendly, shows child-safe ads and has no in-app purchases.
 
 Download PixiPlay and find your new favourite game!
 ```

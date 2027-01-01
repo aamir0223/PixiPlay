@@ -26,7 +26,7 @@ import {
 } from '../ui';
 import { CoinsPlus, GameSign, MoreCoins, RoundButton } from '../GameTop';
 import { SettingsPanel } from '../SettingsPage';
-import { BalloonArt, SumIcon } from './art';
+import { BalloonArt } from './art';
 import {
   levelSettings,
   makeRand,
@@ -224,11 +224,6 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
         <RoundButton icon="settings" label="Settings" onPress={openSettings} />
       </View>
 
-      <View style={[styles.pill, styles.namePill]}>
-        <SumIcon />
-        <Text style={styles.name}>Math Balloons</Text>
-      </View>
-
       <View style={styles.row}>
         <GameSign title={`Level ${level}`} />
         <View style={[styles.pill, styles.score]}>
@@ -252,21 +247,7 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
             {settings.questions}
           </Text>
         </View>
-      </View>
-
-      <View style={styles.hud}>
-        <View style={[styles.pill, styles.hudPill]}>
-          <View style={styles.tick}>
-            <Text style={styles.tickText}>✓</Text>
-          </View>
-          <Text style={styles.hudText}>
-            Mistakes:{' '}
-            <Text style={world?.mistakes ? styles.bad : styles.gold}>
-              {world?.mistakes ?? 0}
-            </Text>
-          </Text>
-        </View>
-        <View style={[styles.pill, styles.hudPill]}>
+        <View style={[styles.pill, styles.timePill]}>
           <Text style={styles.hudText}>⏱ {clock(world?.t ?? 0)}</Text>
         </View>
       </View>
@@ -293,7 +274,6 @@ function Round({ level, progress, setProgress, onMenu, onPlayLevel }) {
             : ' '}
         </Text>
       </View>
-      <Text style={styles.kind}>{settings.label}</Text>
 
       <View
         style={styles.area}
@@ -504,14 +484,6 @@ const styles = skinned(
       borderWidth: 2,
       borderColor: '#6fb8f0',
     },
-    namePill: {
-      gap: 10,
-      marginTop: 8,
-      paddingVertical: 3,
-      paddingLeft: 8,
-      paddingRight: 20,
-    },
-    name: { color: '#ffffff', fontSize: 21, fontWeight: '900' },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -523,34 +495,17 @@ const styles = skinned(
     greyStar: { color: '#9db3d8' },
     divider: { width: 1.5, height: 20, backgroundColor: '#6fb8f0' },
     scoreText: { color: '#ffffff', fontSize: 17, fontWeight: '900' },
-    hud: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignSelf: 'stretch',
-      paddingHorizontal: 22,
-      marginTop: 8,
-    },
-    hudPill: { gap: 8, paddingHorizontal: 14, height: 36 },
+    timePill: { paddingHorizontal: 12, height: 40 },
     hudText: { color: '#ffffff', fontSize: 15, fontWeight: '900' },
-    tick: {
-      width: 22,
-      height: 22,
-      borderRadius: 11,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: '#3fae1c',
-    },
-    tickText: { color: '#ffffff', fontSize: 13, fontWeight: '900' },
     gold: { color: '#ffd23f' },
     good: { color: '#8ff06a' },
     bad: { color: '#ff9a9a' },
     question: {
-      marginTop: 10,
+      marginTop: 6,
       alignSelf: 'stretch',
       marginHorizontal: 34,
-      paddingVertical: 6,
       paddingHorizontal: 16,
-      borderRadius: 26,
+      borderRadius: 20,
       borderWidth: 3,
       borderColor: '#4fe0ff',
       backgroundColor: '#082d6e',
@@ -559,19 +514,11 @@ const styles = skinned(
     },
     questionText: {
       color: '#ffffff',
-      fontSize: 46,
+      fontSize: 34,
       fontWeight: '900',
       fontVariant: ['tabular-nums'],
     },
-    kind: {
-      color: '#ffffff',
-      fontSize: 13,
-      fontWeight: '800',
-      marginTop: 4,
-      textShadowColor: '#06245c',
-      textShadowRadius: 5,
-    },
-    area: { flex: 1, alignSelf: 'stretch', marginTop: 10, overflow: 'hidden' },
+    area: { flex: 1, alignSelf: 'stretch', marginTop: 4, overflow: 'hidden' },
     balloonBox: { position: 'absolute', alignItems: 'center' },
     number: {
       position: 'absolute',
